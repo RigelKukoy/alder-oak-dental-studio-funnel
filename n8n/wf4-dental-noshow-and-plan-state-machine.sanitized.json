@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "Dental-NoShow-And-Plan-State-Machine",
   "nodes": [
     {
@@ -8,12 +8,12 @@
       "typeVersion": 1,
       "position": [
         40,
-        120
+        60
       ],
       "parameters": {
         "color": 3,
-        "content": "## 1. Auth & Tick Lock | Runs every 15 min (or via `POST /webhook/dental-wf4-tick` with `X-Booking-Secret`). One tick at a time: a same-bucket `tick_lock_*` row is inserted, the oldest fresh row wins the election and the loser ticks exit with `{ok:true, skipped:\"tick_in_progress\"}` before any GHL call. The winner loads every `dental_revenue_ledger` row (no row cap) so the poll can repair any missed state. Failure path: a crashed tick leaves its lock row behind; it is ignored after 14 min.",
-        "height": 780,
+        "content": "## 1. Auth & Tick Lock\nRuns every 15 min (or manual `POST /webhook/dental-wf4-tick`). Elects one tick via `tick_lock_*` and loads `dental_revenue_ledger`; crashed locks expire after 14 min.",
+        "height": 840,
         "width": 660
       }
     },
@@ -53,6 +53,12 @@
         "path": "dental-wf4-tick",
         "responseMode": "responseNode",
         "authentication": "headerAuth"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "cpBawliW7Rf0YlE5",
+          "name": "AOD Booking Secret"
+        }
       }
     },
     {
@@ -130,6 +136,12 @@
         },
         "sendHeaders": true,
         "url": "=https://services.leadconnectorhq.com/calendars/events?locationId=sBOsNPFLtW9D7yanTgLg&calendarId={{ $json.calendarId }}&startTime={{ $json.startTime }}&endTime={{ $json.endTime }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YY7dxdzjU2ZhkvnW",
+          "name": "GHL PIT Auth"
+        }
       }
     },
     {
@@ -168,6 +180,12 @@
         },
         "sendHeaders": true,
         "url": "https://services.leadconnectorhq.com/conversations/search?locationId=sBOsNPFLtW9D7yanTgLg&lastMessageDirection=inbound&limit=20"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YY7dxdzjU2ZhkvnW",
+          "name": "GHL PIT Auth"
+        }
       }
     },
     {
@@ -261,12 +279,12 @@
       "typeVersion": 1,
       "position": [
         780,
-        120
+        60
       ],
       "parameters": {
         "color": 7,
-        "content": "## 2. Poll GHL Calendars & Replies | Polls all 4 Alder & Oak calendars (batched <25 req/10s) and inbound email conversations as the source-of-truth repair net. Every response is status-checked in stage 3 before anything is reconciled — a failed poll can never pass silently. Failure path: non-2xx after 3 retries skips reconciliation and alerts once per source per UTC day.",
-        "height": 400,
+        "content": "## 2. Poll GHL Calendars & Replies\nPolls all 4 calendars (<25 req/10s) and inbound email replies. Non-2xx after 3 retries skips reconciliation and alerts once per source/day.",
+        "height": 460,
         "width": 680
       }
     },
@@ -277,12 +295,12 @@
       "typeVersion": 1,
       "position": [
         1540,
-        120
+        60
       ],
       "parameters": {
         "color": 4,
-        "content": "## 4. Reconcile & Tick Summary | Applies any missed bookings/replies idempotently through `AOD-Apply-GHL-Event`, tracks no-show rescue & chaser skips, counts failed sub-calls, releases the tick lock and returns a clean summary. Failure path: a thrown part B/C/D sub-call is alerted and counted, never a silent abort.",
-        "height": 400,
+        "content": "## 4. Reconcile & Tick Summary\nApplies missed bookings/replies idempotently via `AOD-Apply-GHL-Event`, counts part B/C/D results, releases the tick lock, and returns a summary.",
+        "height": 460,
         "width": 1140
       }
     },
@@ -296,7 +314,7 @@
         640
       ],
       "parameters": {
-        "jsCode": "// Why Code: non-2xx gate over every GHL poll response — a failed poll must alert and return ok:false, never a green tick\nconst codeOf = (v) => {\n  const n = Number(v);\n  return Number.isInteger(n) && n >= 100 && n <= 599 ? n : 0;\n};\nconst calendarNames = $('BuildCalendarQueries').all().map((i) => String((i.json || {}).calendarName || 'unknown'));\nconst calRes = $('PollCalendarEvents').all().map((i) => i.json || {});\nconst convRes = $('PollInboundReplies').all().map((i) => i.json || {});\n\nconst calendars = [];\nconst calFailures = [];\nfor (let idx = 0; idx < calRes.length; idx++) {\n  const code = codeOf(calRes[idx].statusCode);\n  const name = calendarNames[idx] || 'unknown';\n  const events = calRes[idx].body && Array.isArray(calRes[idx].body.events) ? calRes[idx].body.events.length : 0;\n  calendars.push({ calendar: name, status: code, events });\n  if (!(code >= 200 && code < 300)) calFailures.push(name + ':' + (code || 'unknown'));\n}\n\nlet conversationsStatus = 0;\nconst convFailures = [];\nfor (const r of convRes) {\n  const code = codeOf(r.statusCode);\n  if (code >= 200 && code < 300) conversationsStatus = code;\n  else convFailures.push(String(code || 'unknown'));\n}\n\nconst failures = [];\nif (calFailures.length > 0) {\n  failures.push({ json: { kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code: 'calendar_poll_' + String(calFailures[0]).split(':')[1], source: 'calendar', failures: calFailures, calendars } });\n}\nif (convFailures.length > 0) {\n  failures.push({ json: { kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code: 'conversations_poll_' + convFailures[0], source: 'conversations', failures: convFailures } });\n}\n\nif (failures.length === 0) {\n  return [{ json: { polls_ok: true, polled_calendars: calendars.length, calendars, conversations_status: conversationsStatus } }];\n}\nreturn failures;"
+        "jsCode": "// Why Code: non-2xx gate over every GHL poll response \u2014 a failed poll must alert and return ok:false, never a green tick\nconst codeOf = (v) => {\n  const n = Number(v);\n  return Number.isInteger(n) && n >= 100 && n <= 599 ? n : 0;\n};\nconst calendarNames = $('BuildCalendarQueries').all().map((i) => String((i.json || {}).calendarName || 'unknown'));\nconst calRes = $('PollCalendarEvents').all().map((i) => i.json || {});\nconst convRes = $('PollInboundReplies').all().map((i) => i.json || {});\n\nconst calendars = [];\nconst calFailures = [];\nfor (let idx = 0; idx < calRes.length; idx++) {\n  const code = codeOf(calRes[idx].statusCode);\n  const name = calendarNames[idx] || 'unknown';\n  const events = calRes[idx].body && Array.isArray(calRes[idx].body.events) ? calRes[idx].body.events.length : 0;\n  calendars.push({ calendar: name, status: code, events });\n  if (!(code >= 200 && code < 300)) calFailures.push(name + ':' + (code || 'unknown'));\n}\n\nlet conversationsStatus = 0;\nconst convFailures = [];\nfor (const r of convRes) {\n  const code = codeOf(r.statusCode);\n  if (code >= 200 && code < 300) conversationsStatus = code;\n  else convFailures.push(String(code || 'unknown'));\n}\n\nconst failures = [];\nif (calFailures.length > 0) {\n  failures.push({ json: { kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code: 'calendar_poll_' + String(calFailures[0]).split(':')[1], source: 'calendar', failures: calFailures, calendars } });\n}\nif (convFailures.length > 0) {\n  failures.push({ json: { kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code: 'conversations_poll_' + convFailures[0], source: 'conversations', failures: convFailures } });\n}\n\nif (failures.length === 0) {\n  return [{ json: { polls_ok: true, polled_calendars: calendars.length, calendars, conversations_status: conversationsStatus } }];\n}\nreturn failures;"
       }
     },
     {
@@ -377,12 +395,12 @@
       "typeVersion": 1,
       "position": [
         780,
-        580
+        560
       ],
       "parameters": {
         "color": 6,
-        "content": "## 3. Poll Health Gate | Every calendar and conversation response must be 2xx. Any non-2xx skips reconciliation entirely and goes to stage 5 — one `poll_failure` alert per source per UTC day plus an `ok:false` tick. Failure path: a repeated condition is suppressed for the rest of the UTC day, the summary still runs.",
-        "height": 360,
+        "content": "## 3. Poll Health Gate\nRequires 2xx from all polls; any failure routes to Stage 5.",
+        "height": 380,
         "width": 680
       }
     },
@@ -397,7 +415,7 @@
       ],
       "parameters": {
         "color": 3,
-        "content": "## 5. Poll Failure Alert | At most one `poll_failure` alert per failed source per UTC day via `AOD-Alert`, then an `ok:false` summary (HTTP 500 for a manual tick) and the tick-lock release. A failed poll can never report success.",
+        "content": "## 5. Poll Failure Alert\nSends at most one `poll_failure` alert per source per UTC day via `AOD-Alert`, returns `ok:false`, and releases the tick lock.",
         "height": 420,
         "width": 1120
       }
@@ -489,6 +507,12 @@
               "batchInterval": 600
             }
           }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YY7dxdzjU2ZhkvnW",
+          "name": "GHL PIT Auth"
         }
       }
     },
@@ -784,6 +808,12 @@
             }
           }
         }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YY7dxdzjU2ZhkvnW",
+          "name": "GHL PIT Auth"
+        }
       }
     },
     {
@@ -996,10 +1026,10 @@
         1060
       ],
       "parameters": {
-        "width": 960,
-        "height": 760,
         "color": 6,
-        "content": "## 6. No-show rescue\nCalendar events with `appointmentStatus = noshow` are mapped to their ledger lid (same rule as reconcile). `prior_noshows` is read once per contact: a failed read alerts and skips only that candidate. `AOD-WF4-NoShow` rescues below the cap or escalates at it; a refusal never stops the later stages."
+        "content": "## 6. No-Show Rescue\nMaps no-show calendar events to ledger leads and runs `AOD-WF4-NoShow`. Thrown calls trigger a deduplicated `noshow_failed` alert.",
+        "height": 760,
+        "width": 960
       }
     },
     {
@@ -1012,10 +1042,10 @@
         1060
       ],
       "parameters": {
-        "width": 960,
-        "height": 800,
         "color": 4,
-        "content": "## 7. Deposit chaser\nOne daily call per lid with a pending deposit (lids already carrying today's `deposit_chase_<YYYYMMDD>` row are dropped). At most 10 calls per tick, oldest `updated_at` first; overflow raises one alert and waits for the next tick. `AOD-WF4-Chaser` re-signs the pay link and sends only through Send-Guarded."
+        "content": "## 7. Deposit Chaser\nSends up to 10 pending-deposit chasers per tick via `AOD-WF4-Chaser` (re-signing `/pay` links). Thrown calls trigger a `chaser_failed` alert.",
+        "height": 800,
+        "width": 960
       }
     },
     {
@@ -1028,10 +1058,10 @@
         1060
       ],
       "parameters": {
-        "width": 760,
-        "height": 680,
         "color": 5,
-        "content": "## 8. GHL sync\nRuns `AOD-WF4-Sync` once per tick for DND opt-outs and Won referral credits, then folds its result into the tick summary. A sync infrastructure failure fails the tick loudly."
+        "content": "## 8. GHL Sync\nRuns `AOD-WF4-Sync` once per tick for DND opt-outs and Won referral credits, then releases the lock. Thrown calls trigger a `sync_failed` alert.",
+        "height": 680,
+        "width": 760
       }
     },
     {
@@ -1422,22 +1452,6 @@
       }
     },
     {
-      "id": "wf4-l11x-note-9",
-      "name": "## 9. Tick failure alerts",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [
-        2900,
-        1060
-      ],
-      "parameters": {
-        "width": 900,
-        "height": 460,
-        "color": 3,
-        "content": "## 9. Tick failure alerts | A thrown `AOD-WF4-NoShow`, `AOD-WF4-Chaser` or `AOD-WF4-Sync` call becomes one fixed no-PII `poll_failure` alert (`noshow_failed` / `chaser_failed` / `sync_failed`) and the tick continues to the next part. Failure path: at most one alert per part per UTC day, while the summary counts every failed call; no free text or PII."
-      }
-    },
-    {
       "id": "wf4-l11x-noshowalertdue-due",
       "name": "NoShowAlertDue?",
       "type": "n8n-nodes-base.if",
@@ -1742,8 +1756,7 @@
             "type": "main",
             "index": 0
           }
-        ],
-        []
+        ]
       ]
     },
     "PrepNoShowReadAlert": {
@@ -1843,8 +1856,7 @@
             "type": "main",
             "index": 0
           }
-        ],
-        []
+        ]
       ]
     },
     "PrepChaserCapAlert": {
@@ -1922,8 +1934,7 @@
             "type": "main",
             "index": 0
           }
-        ],
-        []
+        ]
       ]
     },
     "PrepChaserReadAlert": {
@@ -2303,5 +2314,30 @@
     "executionOrder": "v1",
     "errorWorkflow": "4d4oJCTufVPDgDg3",
     "saveDataSuccessExecution": "none"
-  }
+  },
+  "updatedAt": "2026-12-10T01:43:28.804Z",
+  "versionId": "8fe94caf-b358-4af4-af7b-826f31adb0ff",
+  "activeVersionId": "8fe94caf-b358-4af4-af7b-826f31adb0ff",
+  "versionCounter": 26,
+  "active": true,
+  "description": null,
+  "pinData": null,
+  "staticData": {
+    "node:Schedule15m": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "global": {
+      "alerted": {
+        "2026-12-10|poll_failure|chaser_cap_overflow": "2026-12-10T00:12:00.453Z",
+        "2026-12-10|poll_failure|chaser_contact_read_failed": "2026-12-10T00:12:07.142Z"
+      }
+    }
+  },
+  "tags": [],
+  "nodeGroups": []
 }

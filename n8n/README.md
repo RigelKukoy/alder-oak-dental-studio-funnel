@@ -2,7 +2,7 @@
 
 Sanitized n8n workflow exports: `credentials` stripped, owner metadata (`shared` / `project` / `homeProject` / `meta` / `parentFolder`) removed, booking-secret literal redacted, zero secrets/tokens/owner PII.
 
-Export snapshot: 2026-12-08 · 17 workflows · source = live instance `http://127.0.0.1:5678` (public API `GET /api/v1/workflows/{id}`). Every workflow carries `settings.saveDataSuccessExecution = "none"` (D8: success execution data is not persisted).
+Export snapshot: 2026-12-08 · 17 workflows (WF3 and WF4 re-exported from live 2026-12-11 after the SubQ Snap scoring change) · source = live instance `http://127.0.0.1:5678` (public API `GET /api/v1/workflows/{id}`). Every workflow carries `settings.saveDataSuccessExecution = "none"` (D8: success execution data is not persisted).
 
 ## Workflows (17 total)
 
@@ -11,7 +11,7 @@ Export snapshot: 2026-12-08 · 17 workflows · source = live instance `http://12
 |---|---|---|
 | `wf1-dental-patient-reactivation.sanitized.json` | `Dental-Patient-Reactivation` | CSV hygiene filter, bilingual copy, deterministic price validator, C§6.2 write-ahead ledger, paced GHL upsert + `send:reactivation`, ROI digest |
 | `wf2-dental-unsubscribe-handler.sanitized.json` | `Dental-Unsubscribe-Handler` | `POST /webhook/dental-unsubscribe` → ledger `opted_out` + GHL DND (non-enumerating `200`) |
-| `wf3-dental-intake-and-risk-scorer.sanitized.json` | `Dental-Intake-And-Risk-Scorer` | `POST /webhook/dental-intake` → idempotency dedupe, service-sheet validation, C§5.2 risk scoring, GHL upsert + signed `/pay` link |
+| `wf3-dental-intake-and-risk-scorer.sanitized.json` | `Dental-Intake-And-Risk-Scorer` | `POST /webhook/dental-intake` → idempotency dedupe, service-sheet validation, SubQ Snap 1.3 no-show risk score (6-question weighted rubric, PHI-free booking facts; falls back to the C§5.2 formula on error/timeout), GHL upsert + signed `/pay` link |
 | `wf4-dental-noshow-and-plan-state-machine.sanitized.json` | `Dental-NoShow-And-Plan-State-Machine` | 15-min poll reconciliation (calendars + inbound replies via `AOD-Apply-GHL-Event`), no-show rescue, chaser |
 | `wf5-dental-review-and-referral-router.sanitized.json` | `Dental-Review-And-Referral-Router` | `POST /webhook/dental-portal-event` → dedupe + branch `paid` / `dispute` / `review` + `$75` referral credit |
 | `wf6-dental-ghl-event-receiver.sanitized.json` | `Dental-GHL-Event-Receiver` | `POST /webhook/dental-ghl-event` → GHL Premium Webhook fast path (`appointment_booked`, `customer_replied`) |

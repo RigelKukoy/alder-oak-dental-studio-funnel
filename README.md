@@ -19,7 +19,7 @@ Dental practices lose revenue in the gaps between visits:
 
 **How this build closes those gaps:**
 - **Zero-duplicate intake:** every booking carries a UUIDv4 `Idempotency-Key`; retries return the original `lead_id` with no second contact, opportunity or ledger row.
-- **Deterministic risk scoring:** WF3 scores each intake 0–100 from service, lead time and history. High-risk bookings move to `Risk-Flagged` and get an HMAC-SHA256 signed `/pay` deposit link, verified at the edge.
+- **AI risk scoring with a deterministic fallback:** WF3 sends PHI-free booking facts (service, lead time, patient type, prior no-shows, deposit status) to SubQ Snap 1.3, which answers a 6-question weighted rubric; the result becomes a 0–100 no-show score with its top 3 reasons. If Snap errors or times out, the original point formula scores the lead, so no booking is ever dropped. High-risk bookings move to `Risk-Flagged` and get an HMAC-SHA256 signed `/pay` deposit link, verified at the edge.
 - **One pricing source:** the site and n8n read fees and deposits from the same `/service-sheet.json`; outreach whose price doesn't match is dropped before send.
 - **One send path:** every outbound message goes through `AOD-Send-Guarded` (opt-out gate + write-ahead `pending → matched → sent`), so concurrent runs can't double-send and an opt-out is enforced everywhere.
 - **No silent webhook drops:** GHL push events (WF6) are backed by a 15-minute poll-and-reconcile state machine (WF4) that repairs anything missed.
@@ -55,7 +55,7 @@ All 17 exports are in [`n8n/`](n8n/), with a per-workflow table in [`n8n/README.
 |---|---|
 | [WF1 Patient Reactivation](n8n/wf1-dental-patient-reactivation.sanitized.json) | 200-patient CSV → hygiene + price guard → DRY_RUN digest or guarded live send → ROI digest |
 | [WF2 Unsubscribe Handler](n8n/wf2-dental-unsubscribe-handler.sanitized.json) | Token + email identity proof → GHL DND + ledger opt-out sweep |
-| [WF3 Intake & Risk Scorer](n8n/wf3-dental-intake-and-risk-scorer.sanitized.json) | Idempotent intake → risk score → signed `/pay` link → GHL upsert → PII-free alert |
+| [WF3 Intake & Risk Scorer](n8n/wf3-dental-intake-and-risk-scorer.sanitized.json) | Idempotent intake → SubQ Snap risk score (formula fallback) → signed `/pay` link → GHL upsert → PII-free alert |
 | [WF4 No-Show & Plan State Machine](n8n/wf4-dental-noshow-and-plan-state-machine.sanitized.json) | 15-min tick lock → poll calendars/replies → reconcile → no-show rescue, chasers, sync |
 | [WF5 Review & Referral Router](n8n/wf5-dental-review-and-referral-router.sanitized.json) | `paid` / `dispute` / `review` portal events with write-ahead error markers |
 | [WF6 GHL Event Receiver](n8n/wf6-dental-ghl-event-receiver.sanitized.json) | GHL Premium Webhook fast path into the shared event applier |
