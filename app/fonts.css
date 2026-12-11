@@ -1,0 +1,52 @@
+/* Self-hosted brand faces (fontpool, Fontshare): Erode display, Satoshi body. Token families name them literally. */
+/* Erode — via fontshare */
+@font-face {
+  font-family: 'Erode';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/erode-400-normal-9f0c8711.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Erode';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/erode-500-normal-135cdf55.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Erode';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/erode-600-normal-9b1cad95.woff2') format('woff2');
+}
+
+/* Satoshi — via fontshare */
+@font-face {
+  font-family: 'Satoshi';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/satoshi-400-normal-21633c7c.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Satoshi';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/satoshi-500-normal-7f6de341.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Satoshi';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/satoshi-700-normal-7a67e42d.woff2') format('woff2');
+}
+
+/* Gambetta — via fontshare */

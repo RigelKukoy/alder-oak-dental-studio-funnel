@@ -1,0 +1,1063 @@
+﻿{
+ "name": "AOD-Send-Guarded",
+ "nodes": [
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000001",
+   "name": "When called by another workflow",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1,
+   "position": [
+    128,
+    336
+   ],
+   "parameters": {}
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000002",
+   "name": "Validate input",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    416,
+    336
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: enforce the I2 input contract before any ledger or GHL side effect\nconst items = $input.all();\nconst out = (o) => [{ json: o }];\nconst bad = (field) => out({ _halt: true, _next: 'failed', reason_code: 'invalid_' + field });\nif (items.length !== 1) return out({ _halt: true, _next: 'failed', reason_code: 'invalid_items' });\nconst d = items[0].json || {};\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst CAMPAIGN = /^[a-z0-9_\\-]{3,64}$/;\nconst SEGMENTS = ['unaccepted_plan', 'overdue_recall', 'stale_inquiry', 'direct_intake', 'referral_credit'];\nconst SERVICES = ['hygiene_recall', 'new_patient_exam', 'invisalign_consult', 'implant_consult', 'emergency_visit'];\nconst SEND_TAGS = ['send:reactivation', 'send:deposit_nudge', 'send:noshow_rescue', 'send:plan_followup'];\nconst FIELD_KEYS = ['lead_id', 'segment', 'language', 'sync_source', 'campaign_id', 'noshow_risk_score', 'prior_noshows', 'reschedule_count', 'deposit_status', 'treatment_plan_value', 'referred_by', 'booking_for_other', 'patient_name', 'patient_relationship', 'consent_version', 'consent_at', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'landing_url', 'pay_link_url', 'plan_link_url', 'pay_link_expires_at'];\nconst UTC_ISO = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$/;\nconst URL_KEYS = ['pay_link_url', 'plan_link_url'];\nif (typeof d.lid !== 'string' || !LID.test(d.lid)) return bad('lid');\nif (typeof d.campaign_id !== 'string' || !CAMPAIGN.test(d.campaign_id)) return bad('campaign_id');\nif (typeof d.segment !== 'string' || !SEGMENTS.includes(d.segment)) return bad('segment');\nif (typeof d.service_key !== 'string' || !SERVICES.includes(d.service_key)) return bad('service_key');\nif (typeof d.send_tag !== 'string' || !SEND_TAGS.includes(d.send_tag)) return bad('send_tag');\nif (typeof d.contact_id !== 'string' || d.contact_id.trim() === '') return bad('contact_id');\nconst fields = d.fields === undefined || d.fields === null ? {} : d.fields;\nif (typeof fields !== 'object' || Array.isArray(fields)) return bad('fields');\nfor (const k of Object.keys(fields)) {\n  if (!FIELD_KEYS.includes(k)) return bad('fields');\n  const v = fields[k];\n  if (typeof v !== 'string' && !(typeof v === 'number' && Number.isFinite(v))) return bad('fields');\n}\nfor (const k of URL_KEYS) {\n  const v = fields[k];\n  if (v === undefined) continue;\n  if (typeof v !== 'string' || !v.startsWith('https://') || v.length > 500) return bad('fields');\n}\nif (fields.pay_link_expires_at !== undefined) {\n  const v = fields.pay_link_expires_at;\n  if (typeof v !== 'string' || !UTC_ISO.test(v)) return bad('fields');\n}\nif (fields.prior_noshows !== undefined) {\n  const v = fields.prior_noshows;\n  const asText = typeof v === 'number' ? String(v) : v;\n  const asNum = typeof v === 'number' ? v : Number(v);\n  if (typeof asText !== 'string' || !/^\\d{1,2}$/.test(asText.trim()) || !Number.isInteger(asNum) || asNum < 0 || asNum > 99) return bad('fields');\n}\nreturn out({ _halt: false, _next: 'read', lid: d.lid, campaign_id: d.campaign_id, segment: d.segment, service_key: d.service_key, send_tag: d.send_tag, contact_id: String(d.contact_id).trim(), fields: fields });"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000003",
+   "name": "Is valid",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    864,
+    336
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "7a1d0e4f-2b3c-4d5e-8f60-111111111101",
+       "leftValue": "={{ $json._halt }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "false",
+        "singleValue": true
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000004",
+   "name": "Read GHL contact",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    1216,
+    336
+   ],
+   "parameters": {
+    "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contact_id }}",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Version",
+       "value": "2021-07-28"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 15000
+    }
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000005",
+   "name": "Opt-out gate",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1584,
+    336
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: derive the K2 opt-out gate from the GHL contact before any ledger write or tag, and remember whether the send tag is already present\nconst resp = $input.first().json || {};\nconst c = resp.contact || resp;\nconst tags = Array.isArray(c.tags) ? c.tags.map(String) : [];\nconst req = $('Validate input').first().json;\nconst gate = c.dnd === true || tags.includes('opted_out');\nreturn [{ json: Object.assign({}, req, {\n  _next: gate ? 'skipped_optout' : 'insert',\n  _tag_present: tags.includes(req.send_tag),\n  op: 'insert_if_absent',\n  lead_id: req.lid,\n  status: 'pending',\n  ghl_contact_id: req.contact_id,\n}) }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000006",
+   "name": "Is opted out",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1936,
+    336
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "7a1d0e4f-2b3c-4d5e-8f60-111111111102",
+       "leftValue": "={{ $json._next }}",
+       "rightValue": "skipped_optout",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000007",
+   "name": "Prep opt-out call",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1216,
+    544
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: shape the I1 opt_out_lead payload when GHL already marks the contact opted out\nconst req = $('Validate input').first().json;\nreturn [{ json: { op: 'opt_out_lead', lead_id: req.lid, service_key: req.service_key, segment: req.segment, ghl_contact_id: req.contact_id } }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000008",
+   "name": "Ledger opt_out",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    1584,
+    544
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "cb1QcZ6LBQ1fqlDp"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000009",
+   "name": "Optout result",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1936,
+    544
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: map the I1 opt_out_lead response to the I2 skipped_optout result\nreturn [{ json: { _next: 'skipped_optout' } }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000010",
+   "name": "Ledger insert",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    2304,
+    336
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "cb1QcZ6LBQ1fqlDp"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000011",
+   "name": "Decide insert",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2656,
+    336
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: gate every later write on I1's ok/result so no tag can follow a refused or duplicate insert\nconst resp = $input.first().json || {};\nconst req = $('Validate input').first().json;\nconst stop = (next, code) => [{ json: { _next: next, reason_code: code || null, ledger_row_id: resp.id } }];\nif (resp.ok !== true) {\n  if (resp.result === 'refused_opted_out') return stop('skipped_optout');\n  return stop('failed', 'ledger_' + (resp.result || 'error'));\n}\nif (resp.result === 'skipped_existing') {\n  const st = resp.status || '';\n  if (['sent', 'replied', 'booked', 'paid'].includes(st)) return stop('skipped_existing');\n  if (st === 'opted_out') return stop('skipped_optout');\n  if (st !== 'pending' && st !== 'matched') return stop('failed', 'ledger_status_' + st);\n}\nreturn [{ json: { _next: 'matched', lead_id: req.lid, campaign_id: req.campaign_id, status: 'matched' } }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000012",
+   "name": "Is matched needed",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    3024,
+    336
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "7a1d0e4f-2b3c-4d5e-8f60-111111111103",
+       "leftValue": "={{ $json._next }}",
+       "rightValue": "matched",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000013",
+   "name": "Ledger matched",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    3376,
+    336
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "cb1QcZ6LBQ1fqlDp"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000014",
+   "name": "Decide matched",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2304,
+    560
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: gate the sent write-ahead on the matched transition result (concurrency-safe)\nconst resp = $input.first().json || {};\nconst req = $('Validate input').first().json;\nconst next = (() => {\n  if (resp.ok === true) return 'sent';\n  if (resp.result === 'refused_opted_out') return 'skipped_optout';\n  if (resp.result === 'skipped_existing') return 'skipped_existing';\n  if (resp.result === 'illegal_transition' && ['sent', 'replied', 'booked', 'paid'].includes(resp.from)) return 'skipped_existing';\n  return 'failed';\n})();\nif (next === 'sent') return [{ json: { _next: 'sent', lead_id: req.lid, campaign_id: req.campaign_id, status: 'sent' } }];\nreturn [{ json: { _next: next, reason_code: resp.result || null, ledger_row_id: resp.id } }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000015",
+   "name": "Is sent needed",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2656,
+    560
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "7a1d0e4f-2b3c-4d5e-8f60-111111111104",
+       "leftValue": "={{ $json._next }}",
+       "rightValue": "sent",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000016",
+   "name": "Ledger sent",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    3024,
+    560
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "cb1QcZ6LBQ1fqlDp"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000017",
+   "name": "Decide sent",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    3376,
+    560
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: only a confirmed sent write-ahead may produce the GHL tag payload (K1)\nconst resp = $input.first().json || {};\nconst req = $('Validate input').first().json;\nconst next = (() => {\n  if (resp.ok === true) return 'tag';\n  if (resp.result === 'refused_opted_out') return 'skipped_optout';\n  if (resp.result === 'skipped_existing') return 'skipped_existing';\n  if (resp.result === 'illegal_transition' && ['sent', 'replied', 'booked', 'paid'].includes(resp.from)) return 'skipped_existing';\n  return 'failed';\n})();\nif (next === 'tag') return [{ json: { _next: 'tag', op: 'set_fields_then_tag', contact_id: req.contact_id, fields: req.fields || {}, tags: [req.send_tag], via_send_guarded: true } }];\nreturn [{ json: { _next: next, reason_code: resp.result || null, ledger_row_id: resp.id } }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000018",
+   "name": "Is tag needed",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    3776,
+    336
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "7a1d0e4f-2b3c-4d5e-8f60-111111111105",
+       "leftValue": "={{ $json._next }}",
+       "rightValue": "tag",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000019",
+   "name": "GHL set fields + tag",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "onError": "continueErrorOutput",
+   "position": [
+    4144,
+    336
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "Q6WlRznA4KguRyjx"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000020",
+   "name": "After tag",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    4496,
+    336
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: normalise the I4 success into the I2 sent result with its ledger row id\nconst sent = $('Ledger sent').first().json || {};\nreturn [{ json: { _next: 'sent', ledger_row_id: sent.id } }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000021",
+   "name": "Shape result",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    5584,
+    624
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: one stable I2 output item regardless of which branch terminated\nconst d = $input.first().json || {};\nconst n = d._next || 'failed';\nconst out = { result: (n === 'sent' || n === 'skipped_optout' || n === 'skipped_existing') ? n : 'failed' };\nif (out.result !== 'skipped_optout' && d.ledger_row_id !== undefined && d.ledger_row_id !== null) out.ledger_row_id = d.ledger_row_id;\nif (out.result === 'failed') out.reason_code = d.reason_code || 'unknown';\nreturn [{ json: out }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000022",
+   "name": "Tag failed prep",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    4864,
+    400
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: shape the I1 write-ahead failure patch after a failed GHL tag write (I2 step 6)\nconst req = $('Validate input').first().json;\nconst sent = $('Ledger sent').first().json || {};\nreturn [{ json: { lead_id: req.lid, campaign_id: req.campaign_id, status: 'sent', last_error: 'ghl_send_tag_failed', _ledger_row_id: sent.id } }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000023",
+   "name": "Ledger patch error",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    5216,
+    400
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "cb1QcZ6LBQ1fqlDp"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000024",
+   "name": "Prep alert",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    5584,
+    400
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: PII-free I5 alert input after a failed GHL tag write\nconst req = $('Validate input').first().json;\nreturn [{ json: { kind: 'poll_failure', lid: req.lid, workflow: 'AOD-Send-Guarded', detail_code: 'send_tag_failed' } }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000025",
+   "name": "Alert",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    4864,
+    624
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "vJBp8M1pq6rs1sbm"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000026",
+   "name": "Alert result",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    5216,
+    624
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: return the I2 failed result after the failure alert\nreturn [{ json: { _next: 'failed', reason_code: 'ghl_send_tag_failed' } }];"
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000101",
+   "name": "## 1. Validate input",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    64,
+    224
+   ],
+   "parameters": {
+    "content": "## 1. Validate input\nChecks the I2 contract (lid, campaign_id, segment, service_key, send_tag, contact_id and allow-listed field keys) before any ledger or GHL side effect. Failure path: an invalid item halts straight to `Shape result` with `result: failed` and `reason_code: invalid_<field>`, writing nothing.",
+    "height": 300,
+    "width": 1060,
+    "color": 5
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000102",
+   "name": "## 2. Opt-out gate",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    1200,
+    224
+   ],
+   "parameters": {
+    "content": "## 2. Opt-out gate\nReads the GHL contact and stops the send when the contact is `dnd` or tagged `opted_out`; otherwise hands the insert payload to the ledger. Failure path: an opted-out contact is recorded as `opt_out_lead` and returns `skipped_optout` with no GHL tag written.",
+    "height": 480,
+    "width": 1000,
+    "color": 3
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000103",
+   "name": "## 3. Ledger write-ahead",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    2288,
+    224
+   ],
+   "parameters": {
+    "content": "## 3. Ledger write-ahead\nWrites `insert_if_absent`, then `matched`, then `sent` through I1 and gates every later step on the previous `ok/result`, so a concurrent run cannot double-send. Failure path: any refused or illegal transition returns `failed` or `skipped_existing` before any GHL write.",
+    "height": 520,
+    "width": 1400,
+    "color": 5
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000104",
+   "name": "## 4. GHL write",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    3760,
+    224
+   ],
+   "parameters": {
+    "content": "## 4. GHL write\nApplies the contact fields and the `send:` tag through I4 only once the `sent` write-ahead is confirmed. When the contact already carries that `send:` tag it is deleted first, paused 1.8s and re-added, so GHL's Contact Tag Added trigger always fires. Failure path: a failed tag write leaves the success output and continues on the error output into stage 5, so no false `sent` is ever reported.",
+    "height": 480,
+    "width": 1000,
+    "color": 4
+   }
+  },
+  {
+   "id": "3f1c2a10-0b11-4c21-9a01-000000000105",
+   "name": "## 5. Failure alert & result",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    4848,
+    288
+   ],
+   "parameters": {
+    "content": "## 5. Failure alert & result\nPatches the ledger with `ghl_send_tag_failed`, raises a PII-free I5 alert, and collapses every branch into the single terminal `Shape result`. Failure path: even if the alert itself fails the run still ends as `result: failed` with `reason_code: ghl_send_tag_failed`.",
+    "height": 520,
+    "width": 1000,
+    "color": 6
+   }
+  },
+  {
+   "id": "9ab65a9f-244e-4c6e-8335-68b65e0dafac",
+   "name": "Has send tag",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    3776,
+    520
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "version": 2,
+      "leftValue": "",
+      "caseSensitive": true,
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "aod-tag-present-1",
+       "leftValue": "={{ $('Opt-out gate').first().json._tag_present }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "05fe6e0a-d325-4422-aeb4-5d6d8bca7712",
+   "name": "Remove send tag",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "onError": "continueRegularOutput",
+   "position": [
+    3984,
+    520
+   ],
+   "parameters": {
+    "method": "DELETE",
+    "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('Validate input').first().json.contact_id + '/tags' }}",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Version",
+       "value": "2021-07-28"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 15000
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ tags: [$('Validate input').first().json.send_tag] }) }}"
+   }
+  },
+  {
+   "id": "0d513a6c-3123-443f-8094-41cec223c30e",
+   "name": "Prep re-add tag",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    4192,
+    520
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: re-emit the guarded tag payload after the DELETE so the tag POST always runs fresh\nreturn [{ json: $('Decide sent').first().json }];"
+   }
+  },
+  {
+   "id": "57b81d4e-a076-4c78-9654-bc85933238ab",
+   "name": "Pause re-add",
+   "type": "n8n-nodes-base.wait",
+   "typeVersion": 1.1,
+   "position": [
+    4400,
+    520
+   ],
+   "parameters": {
+    "amount": 1.8,
+    "unit": "seconds"
+   },
+   "webhookId": "93843274-bc43-4487-b132-b3cfcbba995c"
+  }
+ ],
+ "connections": {
+  "When called by another workflow": {
+   "main": [
+    [
+     {
+      "node": "Validate input",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Validate input": {
+   "main": [
+    [
+     {
+      "node": "Is valid",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Is valid": {
+   "main": [
+    [
+     {
+      "node": "Read GHL contact",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Shape result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read GHL contact": {
+   "main": [
+    [
+     {
+      "node": "Opt-out gate",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Opt-out gate": {
+   "main": [
+    [
+     {
+      "node": "Is opted out",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Is opted out": {
+   "main": [
+    [
+     {
+      "node": "Prep opt-out call",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Ledger insert",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Prep opt-out call": {
+   "main": [
+    [
+     {
+      "node": "Ledger opt_out",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Ledger opt_out": {
+   "main": [
+    [
+     {
+      "node": "Optout result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Optout result": {
+   "main": [
+    [
+     {
+      "node": "Shape result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Ledger insert": {
+   "main": [
+    [
+     {
+      "node": "Decide insert",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Decide insert": {
+   "main": [
+    [
+     {
+      "node": "Is matched needed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Is matched needed": {
+   "main": [
+    [
+     {
+      "node": "Ledger matched",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Shape result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Ledger matched": {
+   "main": [
+    [
+     {
+      "node": "Decide matched",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Decide matched": {
+   "main": [
+    [
+     {
+      "node": "Is sent needed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Is sent needed": {
+   "main": [
+    [
+     {
+      "node": "Ledger sent",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Shape result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Ledger sent": {
+   "main": [
+    [
+     {
+      "node": "Decide sent",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Decide sent": {
+   "main": [
+    [
+     {
+      "node": "Is tag needed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Is tag needed": {
+   "main": [
+    [
+     {
+      "node": "Has send tag",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Shape result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "GHL set fields + tag": {
+   "main": [
+    [
+     {
+      "node": "After tag",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Tag failed prep",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "After tag": {
+   "main": [
+    [
+     {
+      "node": "Shape result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Tag failed prep": {
+   "main": [
+    [
+     {
+      "node": "Ledger patch error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Ledger patch error": {
+   "main": [
+    [
+     {
+      "node": "Prep alert",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Prep alert": {
+   "main": [
+    [
+     {
+      "node": "Alert",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Alert": {
+   "main": [
+    [
+     {
+      "node": "Alert result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Alert result": {
+   "main": [
+    [
+     {
+      "node": "Shape result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Has send tag": {
+   "main": [
+    [
+     {
+      "node": "Remove send tag",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "GHL set fields + tag",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove send tag": {
+   "main": [
+    [
+     {
+      "node": "Prep re-add tag",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Prep re-add tag": {
+   "main": [
+    [
+     {
+      "node": "Pause re-add",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Pause re-add": {
+   "main": [
+    [
+     {
+      "node": "GHL set fields + tag",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "errorWorkflow": "4d4oJCTufVPDgDg3",
+  "saveDataSuccessExecution": "none",
+  "binaryMode": "separate"
+ }
+}

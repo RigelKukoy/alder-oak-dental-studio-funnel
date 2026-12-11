@@ -1,0 +1,162 @@
+---
+// Deposit page (/pay?lid=…&service=…&exp=…&sig=…). Server-rendered (query string) and noindex. The
+// deposit, the label and the amount all come from lib/serviceSheet.ts; an unknown lid or service is
+// dropped silently. exp/sig are verified here with lib/payLink.ts and BOOKING_SECRET from the runtime
+// env (the same check POST /api/pay applies), so an expired or tampered link shows the "incomplete or
+// expired" message and no action buttons. Actions live in PayActions.astro.
+import Base from "../layouts/Base.astro";
+import DarkCardShell from "../../components/DarkCardShell.astro";
+import PayActions from "../../components/PayActions.astro";
+import { findService } from "../../lib/serviceSheet";
+import { LID } from "../../lib/intakeRules";
+import { verifyPayLink } from "../../lib/payLink";
+import { runtimeEnv } from "../../lib/portalApi";
+
+export const prerender = false;
+
+const params = Astro.url.searchParams;
+const lidParam = params.get("lid");
+const lid = lidParam !== null && LID.test(lidParam) ? lidParam : null;
+const serviceParam = params.get("service");
+const service = serviceParam !== null ? findService(serviceParam) : undefined;
+const exp = params.get("exp");
+const sig = params.get("sig");
+const envelope =
+  lid !== null && serviceParam !== null && exp !== null && sig !== null
+    ? { lid, service_key: serviceParam, exp, sig }
+    : null;
+const secret = (await runtimeEnv()).BOOKING_SECRET;
+const link =
+  envelope !== null &&
+  typeof secret === "string" &&
+  secret !== "" &&
+  (await verifyPayLink(secret, envelope, new Date()))
+    ? { lid: envelope.lid, exp: envelope.exp, sig: envelope.sig }
+    : null;
+---
+
+<Base title="Pay your deposit | Alder & Oak Dental Studio" noindex>
+  <DarkCardShell labelledBy="pay-heading" align="center">
+    <p class="pay-kicker">Deposit</p>
+    <h1 id="pay-heading">Pay your deposit</h1>
+    <p class="pay-demo">Demo: no real payment is taken.</p>
+
+      {
+        link === null ? (
+          <div class="pay-card">
+            <p class="pay-lead">This payment link is incomplete or expired.</p>
+            <p class="pay-body">
+              Call <a href="tel:+15035550194">(503) 555-0194</a>.
+            </p>
+          </div>
+        ) : service === undefined ? (
+          <div class="pay-card">
+            <p class="pay-lead">No deposit is due for this visit.</p>
+            <p class="pay-body">
+              This link doesn&rsquo;t name a visit that takes a deposit. If you expected a deposit
+              request, call <a href="tel:+15035550194">(503) 555-0194</a>.
+            </p>
+          </div>
+        ) : (
+          <div class="pay-card">
+            <p class="pay-visit">{service.label}</p>
+            {service.deposit.required ? (
+              <>
+                <p class="pay-amount">{service.deposit.display}</p>
+                <p class="pay-body">
+                  Due today to hold your visit. Credited toward your treatment.
+                </p>
+              </>
+            ) : (
+              <>
+                <p class="pay-amount">{service.deposit.display}</p>
+                <p class="pay-lead">No deposit is due for this visit.</p>
+                <p class="pay-body">
+                  Nothing to pay now. If a billing question comes up, flag it below.
+                </p>
+              </>
+            )}
+            <PayActions
+              lid={link.lid}
+              serviceKey={service.key}
+              exp={link.exp}
+              sig={link.sig}
+              depositDue={service.deposit.required}
+            />
+          </div>
+        )
+      }
+
+      <p class="pay-call">
+        Rather talk? Call <a href="tel:+15035550194">(503) 555-0194</a>.
+      </p>
+  </DarkCardShell>
+</Base>
+
+<style>
+  .pay-kicker {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  h1 {
+    margin: 0 0 var(--space-xs);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    letter-spacing: -0.02em;
+    font-size: clamp(34px, 3.8vw, 52px);
+    line-height: 1.04;
+  }
+  .pay-demo {
+    margin: 0 0 var(--space-lg);
+    font-size: var(--type-meta);
+    color: rgba(238, 242, 239, 0.72);
+  }
+  .pay-card {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(238, 242, 239, 0.14);
+    border-radius: var(--radius-media);
+    padding: clamp(24px, 3vw, 40px);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    max-width: 720px;
+  }
+  .pay-visit {
+    margin: 0;
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  .pay-amount {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(42px, 5vw, 60px);
+    font-weight: var(--weight-heading);
+    line-height: 1.02;
+    letter-spacing: -0.02em;
+    color: var(--color-text-on-dark);
+  }
+  .pay-lead {
+    margin: 0;
+    font-size: 20px;
+    font-weight: var(--weight-strong);
+    color: var(--color-text-on-dark);
+  }
+  .pay-body {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-body);
+    color: rgba(238, 242, 239, 0.82);
+  }
+  .pay-call {
+    margin: var(--space-xl) 0 0;
+    font-size: var(--type-meta);
+    color: rgba(238, 242, 239, 0.78);
+  }
+</style>

@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Alder &amp; Oak — Secondary Pages Preview</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --surface: #ffffff;
+      --pine: #182c24;
+      --ink: #131a15;
+      --muted: #5a635d;
+      --orange: #d95d24;
+      --orange-hover: #bf4c18;
+      --line: rgba(24, 44, 36, 0.12);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 24px;
+      background: var(--pine);
+      color: #f6f4ef;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 600;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+    .brand span {
+      opacity: 0.72;
+      font-weight: 400;
+      font-size: 13px;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: transparent;
+      color: #f6f4ef;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 150ms ease, transform 80ms ease;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.12); }
+    .btn.active {
+      background: var(--orange);
+      border-color: var(--orange);
+      color: #fff;
+    }
+    .tabs {
+      position: sticky;
+      top: 57px;
+      z-index: 15;
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 12px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+    }
+    .tab {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--ink);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+    .tab:hover { border-color: var(--pine); }
+    .tab.active {
+      background: var(--pine);
+      border-color: var(--pine);
+      color: #fff;
+    }
+    main {
+      padding: 24px;
+      max-width: 1520px;
+      margin: 0 auto;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--line);
+      background: #faf9f6;
+    }
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .route {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(24, 44, 36, 0.08);
+      color: var(--pine);
+    }
+    .open-link {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--orange);
+      text-decoration: none;
+    }
+    .open-link:hover { text-decoration: underline; }
+    .frame-wrap {
+      display: flex;
+      justify-content: center;
+      background: #e9e6df;
+      padding: 0;
+    }
+    iframe {
+      width: 100%;
+      height: 78vh;
+      min-height: 640px;
+      border: 0;
+      background: #fff;
+      transition: width 220ms ease;
+    }
+    body.mobile iframe {
+      width: 390px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.14);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      Alder &amp; Oak — Secondary Pages
+      <span>Unpolished routes ready for design review</span>
+    </div>
+    <div class="controls">
+      <button class="btn active" id="mode-single" type="button">Single View</button>
+      <button class="btn" id="mode-all" type="button">Show All Stacked</button>
+      <button class="btn active" id="vp-desktop" type="button">Desktop</button>
+      <button class="btn" id="vp-mobile" type="button">Mobile (390px)</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="Secondary pages"></nav>
+
+  <main>
+    <div class="grid" id="grid"></div>
+  </main>
+
+  <script>
+    const origin = location.protocol === "file:" ? "http://localhost:3000" : location.origin;
+    const pages = [
+      { label: "Leave a Review", path: "/review" },
+      { label: "Payment / Deposit", path: "/pay" },
+      { label: "Book a Visit", path: "/book" },
+      { label: "Treatment Plan", path: "/plan" },
+      { label: "Revive / Reschedule", path: "/revive" },
+      { label: "Revive Thanks", path: "/revive/thanks" },
+      { label: "Unsubscribe", path: "/unsubscribe" },
+      { label: "Privacy", path: "/privacy" },
+      { label: "Terms", path: "/terms" },
+      { label: "SMS Terms", path: "/sms-terms" },
+    ];
+
+    let activePath = pages[0].path;
+    let showAll = false;
+
+    const tabsEl = document.getElementById("tabs");
+    const gridEl = document.getElementById("grid");
+
+    function renderTabs() {
+      tabsEl.innerHTML = pages
+        .map(
+          (p) =>
+            `<button class="tab ${!showAll && p.path === activePath ? "active" : ""}" data-path="${p.path}" type="button">${p.label}</button>`
+        )
+        .join("");
+      tabsEl.querySelectorAll(".tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          showAll = false;
+          activePath = btn.dataset.path;
+          syncModeButtons();
+          renderTabs();
+          renderGrid();
+        });
+      });
+    }
+
+    function renderGrid() {
+      const list = showAll ? pages : pages.filter((p) => p.path === activePath);
+      gridEl.innerHTML = list
+        .map(
+          (p) => `
+          <section class="card">
+            <div class="card-head">
+              <div class="card-title">
+                <span>${p.label}</span>
+                <span class="route">${p.path}</span>
+              </div>
+              <a class="open-link" href="${origin}${p.path}" target="_blank" rel="noopener">Open in new tab ↗</a>
+            </div>
+            <div class="frame-wrap">
+              <iframe src="${origin}${p.path}" title="${p.label}" loading="lazy"></iframe>
+            </div>
+          </section>`
+        )
+        .join("");
+    }
+
+    function syncModeButtons() {
+      document.getElementById("mode-single").classList.toggle("active", !showAll);
+      document.getElementById("mode-all").classList.toggle("active", showAll);
+    }
+
+    document.getElementById("mode-single").addEventListener("click", () => {
+      showAll = false;
+      syncModeButtons();
+      renderTabs();
+      renderGrid();
+    });
+    document.getElementById("mode-all").addEventListener("click", () => {
+      showAll = true;
+      syncModeButtons();
+      renderTabs();
+      renderGrid();
+    });
+    document.getElementById("vp-desktop").addEventListener("click", () => {
+      document.body.classList.remove("mobile");
+      document.getElementById("vp-desktop").classList.add("active");
+      document.getElementById("vp-mobile").classList.remove("active");
+    });
+    document.getElementById("vp-mobile").addEventListener("click", () => {
+      document.body.classList.add("mobile");
+      document.getElementById("vp-mobile").classList.add("active");
+      document.getElementById("vp-desktop").classList.remove("active");
+    });
+
+    renderTabs();
+    renderGrid();
+  </script>
+</body>
+</html>

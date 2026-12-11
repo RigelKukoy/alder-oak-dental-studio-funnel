@@ -1,0 +1,579 @@
+---
+import Base from "../layouts/Base.astro";
+import DarkCardShell from "../../components/DarkCardShell.astro";
+import { LID } from "../../lib/intakeRules";
+
+// The query string is read at request time, so this page is rendered on demand (never prerendered).
+export const prerender = false;
+
+// The single public-review target for this page; any change happens here and nowhere else.
+const PUBLIC_REVIEW_URL = "https://www.google.com/search?q=Alder+%26+Oak+Dental+Studio+reviews";
+
+// An invalid or absent reference is dropped silently; the public link never depends on it.
+const rawLid = Astro.url.searchParams.get("lid");
+const lid = rawLid !== null && LID.test(rawLid) ? rawLid : null;
+
+const RATINGS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 1, label: "1 \u2013 Poor" },
+  { value: 2, label: "2 \u2013 Fair" },
+  { value: 3, label: "3 \u2013 Good" },
+  { value: 4, label: "4 \u2013 Very good" },
+  { value: 5, label: "5 \u2013 Excellent" },
+];
+const COMMENT_LIMIT = 1000;
+---
+
+<Base title="Share feedback | Alder & Oak Dental Studio" noindex>
+  <DarkCardShell labelledBy="review-heading" align="center">
+    <p class="review-page-site">Pearl District &middot; 1214 NW Flanders St</p>
+    <h1 id="review-heading">Share your visit feedback</h1>
+    <p class="review-page-note">
+      Two ways to share: send a private note straight to the clinic, or leave a public review. Neither is
+      required.
+    </p>
+
+      <div class="review-grid">
+        <section class="review-panel" aria-labelledby="review-private-heading">
+          <h2 id="review-private-heading" class="review-panel-title">Send a private note</h2>
+          <p class="review-panel-note">Goes only to the Alder &amp; Oak team.</p>
+
+          {
+            lid === null ? (
+              <p class="review-missing">
+                This link is missing its visit reference. Call{" "}
+                <a href="tel:+15035550194">(503) 555-0194</a>.
+              </p>
+            ) : (
+              <form class="review-form" data-review-form data-review-lid={lid} novalidate>
+                <fieldset class="review-fields" data-review-lock>
+                  <fieldset class="review-rating" data-review-rating>
+                    <legend class="review-legend">Your rating</legend>
+                    <div class="review-rating-options">
+                      {RATINGS.map((rating) => (
+                        <label class="review-rating-option">
+                          <input
+                            id={`review-rating-${rating.value}`}
+                            type="radio"
+                            name="rating"
+                            value={rating.value}
+                            data-review-rating-input
+                            aria-describedby="review-rating-err"
+                            required
+                          />
+                          <span>{rating.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <p class="review-err" id="review-rating-err" data-review-rating-err hidden></p>
+                  </fieldset>
+
+                  <div class="review-field">
+                    <label for="review-comment">
+                      Anything you&rsquo;d like us to know? <span class="review-opt">(optional)</span>
+                    </label>
+                    <textarea
+                      id="review-comment"
+                      name="comment"
+                      rows="4"
+                      maxlength={COMMENT_LIMIT}
+                      data-review-comment
+                      aria-describedby="review-comment-count review-comment-err"
+                    ></textarea>
+                    <p class="review-count" id="review-comment-count" data-review-count aria-live="polite">
+                      1,000 characters remaining
+                    </p>
+                    <p class="review-err" id="review-comment-err" data-review-comment-err hidden></p>
+                  </div>
+
+                  <button class="review-submit" type="submit" data-review-submit>Send to the clinic</button>
+                </fieldset>
+
+                <div data-review-live role="status">
+                  <div class="review-recoverable" data-review-recoverable hidden>
+                    <p>
+                      We couldn&rsquo;t send that. Check your connection and try again, or call{" "}
+                      <a href="tel:+15035550194">(503) 555-0194</a>.
+                    </p>
+                    <button type="button" class="review-retry" data-review-retry>Try again</button>
+                  </div>
+                </div>
+              </form>
+            )
+          }
+
+          <div class="review-done" data-review-done hidden>
+            <h3 class="review-done-title" data-review-done-title tabindex="-1">Thank you</h3>
+            <p>Your feedback went straight to the clinic team.</p>
+            <p class="review-done-ref" data-review-done-ref></p>
+          </div>
+        </section>
+
+        <section class="review-panel" aria-labelledby="review-public-heading">
+          <h2 id="review-public-heading" class="review-panel-title">Leave a public review</h2>
+          <p class="review-panel-note">
+            Public reviews help neighbours find the studio. Share as much or as little as you like.
+          </p>
+          <a
+            class="review-public-link"
+            href={PUBLIC_REVIEW_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Leave a public Google review
+          </a>
+        </section>
+      </div>
+  </DarkCardShell>
+</Base>
+
+<script>
+  import {
+    COMMENT_LIMIT,
+    createReviewState,
+    editComment,
+    editRating,
+    response,
+    retry,
+    submit,
+    type ReviewRequest,
+    type ReviewState,
+    type ReviewUi,
+  } from "../../lib/reviewClient";
+
+  const SUBMIT_LABEL = "Send to the clinic";
+  const BUSY_LABEL = "Sending\u2026";
+  const CLIENT_TIMEOUT_MS = 10000;
+  const RATING_ERROR = "Choose a rating from 1 to 5.";
+  const COMMENT_ERROR = "Keep it to 1,000 characters or fewer.";
+
+  function initReviewForm(form: HTMLFormElement): void {
+    const lid = form.dataset.reviewLid ?? "";
+    let state: ReviewState = createReviewState({ lid });
+
+    const lock = form.querySelector<HTMLFieldSetElement>("[data-review-lock]");
+    const submitBtn = form.querySelector<HTMLButtonElement>("[data-review-submit]");
+    const commentInput = form.querySelector<HTMLTextAreaElement>("[data-review-comment]");
+    const count = form.querySelector<HTMLElement>("[data-review-count]");
+    const ratingErr = form.querySelector<HTMLElement>("[data-review-rating-err]");
+    const commentErr = form.querySelector<HTMLElement>("[data-review-comment-err]");
+    const recoverable = form.querySelector<HTMLElement>("[data-review-recoverable]");
+    const retryBtn = form.querySelector<HTMLButtonElement>("[data-review-retry]");
+    const done = document.querySelector<HTMLElement>("[data-review-done]");
+    const doneTitle = document.querySelector<HTMLElement>("[data-review-done-title]");
+    const doneRef = document.querySelector<HTMLElement>("[data-review-done-ref]");
+    const radios = [...form.querySelectorAll<HTMLInputElement>('input[name="rating"]')];
+
+    let inflight: AbortController | null = null;
+
+    function scrollNear(el: HTMLElement): void {
+      el.scrollIntoView({ behavior: "auto", block: "center" });
+    }
+
+    function setRatingError(message: string | null): void {
+      if (ratingErr) {
+        ratingErr.textContent = message ?? "";
+        ratingErr.hidden = message === null;
+      }
+      for (const radio of radios) {
+        if (message === null) radio.removeAttribute("aria-invalid");
+        else radio.setAttribute("aria-invalid", "true");
+      }
+    }
+
+    function setCommentError(message: string | null): void {
+      if (commentErr) {
+        commentErr.textContent = message ?? "";
+        commentErr.hidden = message === null;
+      }
+      if (!commentInput) return;
+      if (message === null) commentInput.removeAttribute("aria-invalid");
+      else commentInput.setAttribute("aria-invalid", "true");
+    }
+
+    function setLocked(locked: boolean): void {
+      if (lock) lock.disabled = locked;
+      if (!submitBtn) return;
+      if (locked) {
+        submitBtn.setAttribute("aria-disabled", "true");
+        submitBtn.setAttribute("aria-busy", "true");
+        submitBtn.textContent = BUSY_LABEL;
+      } else {
+        submitBtn.removeAttribute("aria-disabled");
+        submitBtn.removeAttribute("aria-busy");
+        submitBtn.textContent = SUBMIT_LABEL;
+      }
+    }
+
+    function updateCount(): void {
+      if (!count) return;
+      const remaining = Math.max(0, COMMENT_LIMIT - (commentInput?.value.length ?? 0));
+      count.textContent = `${remaining.toLocaleString("en-US")} characters remaining`;
+    }
+
+    function renderSuccess(): void {
+      if (!done || !doneTitle) return;
+      if (doneRef) doneRef.textContent = lid === "" ? "" : `Reference ${lid}`;
+      form.hidden = true;
+      done.hidden = false;
+      doneTitle.focus({ preventScroll: true });
+      scrollNear(doneTitle);
+    }
+
+    function render(ui: ReviewUi): void {
+      setLocked(ui.kind === "sending");
+      if (recoverable) recoverable.hidden = ui.kind !== "error";
+
+      if (ui.kind === "invalid") {
+        setRatingError(ui.rating ? RATING_ERROR : null);
+        setCommentError(ui.comment ? COMMENT_ERROR : null);
+        if (ui.rating) radios[0]?.focus();
+        else commentInput?.focus();
+        return;
+      }
+
+      setRatingError(null);
+      setCommentError(null);
+      if (ui.kind === "error" && recoverable) scrollNear(recoverable);
+      if (ui.kind === "sent") renderSuccess();
+    }
+
+    async function send(request: ReviewRequest | null): Promise<void> {
+      if (request === null || inflight !== null) return;
+      const ctrl = (inflight = new AbortController());
+      const timer = window.setTimeout(() => ctrl.abort(), CLIENT_TIMEOUT_MS);
+      let status = 0;
+      let body: unknown = null;
+      try {
+        const res = await fetch("/api/review", {
+          method: "POST",
+          headers: { "content-type": "application/json", "Idempotency-Key": request.key },
+          body: JSON.stringify(request.payload),
+          signal: ctrl.signal,
+        });
+        status = res.status;
+        body = await res.json().catch(() => null);
+      } catch {
+        status = 0;
+      } finally {
+        window.clearTimeout(timer);
+        if (inflight === ctrl) inflight = null;
+      }
+      state = response(state, request.requestId, status, body);
+      render(state.ui);
+    }
+
+    function begin(outcome: { state: ReviewState; request: ReviewRequest | null }): void {
+      state = outcome.state;
+      render(state.ui);
+      void send(outcome.request);
+    }
+
+    commentInput?.addEventListener("input", () => {
+      const showingError = commentErr !== null && !commentErr.hidden;
+      state = editComment(state, commentInput.value);
+      updateCount();
+      if (recoverable) recoverable.hidden = true;
+      if (showingError && state.comment.trim().length <= COMMENT_LIMIT) setCommentError(null);
+    });
+
+    for (const radio of radios) {
+      radio.addEventListener("change", () => {
+        state = editRating(state, Number(radio.value));
+        setRatingError(null);
+        if (recoverable) recoverable.hidden = true;
+      });
+    }
+
+    retryBtn?.addEventListener("click", () => {
+      begin(retry(state));
+    });
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      begin(submit(state));
+    });
+
+    updateCount();
+  }
+
+  const form = document.querySelector<HTMLFormElement>("[data-review-form]");
+  if (form) initReviewForm(form);
+</script>
+
+<style>
+  .review-page-site {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  h1 {
+    margin: 0 0 var(--space-sm);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    letter-spacing: -0.02em;
+    font-size: clamp(34px, 3.8vw, 52px);
+    line-height: 1.04;
+  }
+  .review-page-note {
+    margin: 0;
+    max-width: 58ch;
+    color: rgba(238, 242, 239, 0.82);
+    font-size: var(--type-lede);
+  }
+  .review-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-lg);
+    margin-top: var(--space-xl);
+    width: 100%;
+    text-align: left;
+  }
+  @media (min-width: 900px) {
+    .review-grid {
+      grid-template-columns: 1fr 1fr;
+      align-items: stretch;
+    }
+  }
+  .review-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(238, 242, 239, 0.14);
+    border-radius: var(--radius-media);
+    padding: clamp(22px, 3vw, 34px);
+  }
+  .review-panel-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    font-size: clamp(22px, 2.2vw, 28px);
+    line-height: 1.15;
+    color: var(--color-text-on-dark);
+  }
+  .review-panel-note {
+    margin: 0;
+    color: rgba(238, 242, 239, 0.78);
+    font-size: var(--type-body);
+  }
+  .review-missing {
+    margin: var(--space-xs) 0 0;
+    background: rgba(217, 93, 36, 0.16);
+    border: 1px solid rgba(217, 93, 36, 0.35);
+    color: #ffd6c2;
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 15px;
+  }
+  .review-missing a {
+    color: #fff;
+    font-weight: 600;
+  }
+  .review-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+  }
+  .review-fields {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .review-rating {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .review-legend {
+    padding: 0;
+    margin-bottom: var(--space-2xs);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-on-dark);
+  }
+  .review-rating-options {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .review-rating-option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    min-height: 44px;
+    padding: 4px 8px;
+    border-radius: 10px;
+    font-size: 16px;
+    color: var(--color-text-on-dark);
+    cursor: pointer;
+  }
+  .review-rating-option:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .review-rating-option input {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    accent-color: var(--color-cta-orange);
+    cursor: pointer;
+  }
+  .review-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .review-field label {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-text-on-dark);
+  }
+  .review-opt {
+    color: rgba(238, 242, 239, 0.65);
+    font-weight: 400;
+  }
+  .review-field textarea {
+    font: 400 16px var(--font-body);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--color-text-on-dark);
+    border: 1px solid rgba(238, 242, 239, 0.22);
+    border-radius: 12px;
+    padding: 10px 14px;
+    min-height: 3.5rem;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    resize: vertical;
+  }
+  .review-field :focus-visible,
+  .review-rating-option input:focus-visible,
+  .review-submit:focus-visible,
+  .review-retry:focus-visible,
+  .review-public-link:focus-visible,
+  .review-missing a:focus-visible,
+  .review-done-title:focus-visible {
+    outline: 2px solid var(--color-cta-orange);
+    outline-offset: 2px;
+  }
+  .review-field textarea[aria-invalid="true"] {
+    border-color: #ff9c70;
+    box-shadow: inset 0 0 0 1px #ff9c70;
+  }
+  .review-count {
+    margin: 0;
+    color: rgba(238, 242, 239, 0.68);
+    font-size: 13px;
+  }
+  .review-err {
+    margin: 0;
+    color: #ffb899;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .review-submit,
+  .review-retry {
+    min-height: 48px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-cta-orange);
+    color: #fff;
+    font: 600 16px var(--font-body);
+    padding: var(--space-xs) var(--space-lg);
+    cursor: pointer;
+    transition: background var(--duration-fast) var(--ease-out), transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .review-submit:hover,
+  .review-retry:hover {
+    background: var(--color-cta-orange-hover);
+  }
+  .review-submit:active,
+  .review-retry:active {
+    transform: scale(0.88);
+    transition: transform 0.08s ease-out;
+  }
+  .review-submit {
+    align-self: flex-start;
+  }
+  .review-submit[aria-disabled="true"],
+  .review-submit[aria-busy="true"] {
+    opacity: 0.7;
+    cursor: progress;
+  }
+  .review-recoverable {
+    background: rgba(217, 93, 36, 0.16);
+    border: 1px solid rgba(217, 93, 36, 0.35);
+    color: #ffd6c2;
+    border-radius: 12px;
+    padding: 14px 16px;
+    font-size: 15px;
+  }
+  .review-recoverable p {
+    margin: 0 0 var(--space-xs);
+  }
+  .review-recoverable p:last-child {
+    margin-bottom: 0;
+  }
+  .review-recoverable a {
+    color: #fff;
+    font-weight: 600;
+  }
+  .review-done {
+    background: rgba(143, 180, 157, 0.16);
+    border: 1px solid rgba(143, 180, 157, 0.32);
+    color: #eef2ef;
+    border-radius: 12px;
+    padding: 16px 18px;
+    font-size: 15px;
+  }
+  .review-done h3 {
+    margin: 0 0 var(--space-2xs);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    font-size: 22px;
+  }
+  .review-done p {
+    margin: 0 0 var(--space-2xs);
+  }
+  .review-done p:last-child {
+    margin-bottom: 0;
+  }
+  .review-done-ref {
+    font-weight: 600;
+  }
+  .review-done-ref:empty {
+    display: none;
+  }
+  .review-public-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-start;
+    min-height: 48px;
+    margin-top: var(--space-xs);
+    padding: var(--space-xs) var(--space-lg);
+    border-radius: var(--radius-pill);
+    background: var(--color-cta-orange);
+    color: #fff;
+    font-weight: 600;
+    font-size: 16px;
+    text-decoration: none;
+    transition: background var(--duration-fast) var(--ease-out), transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .review-public-link:hover {
+    background: var(--color-cta-orange-hover);
+    color: #fff;
+  }
+  .review-public-link:active {
+    transform: scale(0.88);
+    transition: transform 0.08s ease-out;
+  }
+</style>

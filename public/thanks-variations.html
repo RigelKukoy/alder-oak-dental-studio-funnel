@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Alder &amp; Oak — "You're Booked" 5 Visual Variations</title>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --dark: #14221c;
+      --dark-card: rgba(255, 255, 255, 0.06);
+      --dark-line: rgba(238, 242, 239, 0.14);
+      --text: #eef2ef;
+      --muted: rgba(238, 242, 239, 0.76);
+      --sage: #8fb49d;
+      --orange: #d95d24;
+      --orange-hover: #bf4c18;
+      --ink: #131a15;
+      --serif: Georgia, "Times New Roman", serif;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 24px;
+      background: var(--dark);
+      color: var(--text);
+      border-bottom: 1px solid var(--dark-line);
+    }
+    .topbar h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pill {
+      appearance: none;
+      border: 1px solid rgba(238, 242, 239, 0.22);
+      background: transparent;
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 150ms ease;
+    }
+    .pill:hover { background: rgba(255, 255, 255, 0.1); }
+    .pill.active {
+      background: var(--orange);
+      border-color: var(--orange);
+      color: #fff;
+    }
+    .stage {
+      width: min(96vw, 1480px);
+      margin: 24px auto 48px;
+    }
+    .variation {
+      display: none;
+    }
+    .variation.active {
+      display: block;
+    }
+    .var-meta {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 0 0 12px;
+      padding: 0 4px;
+    }
+    .var-meta h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .var-meta p {
+      margin: 0;
+      font-size: 14px;
+      color: #556059;
+    }
+    .shell {
+      min-height: 82vh;
+      border-radius: 28px;
+      background: var(--dark);
+      border: 1px solid var(--dark-line);
+      color: var(--text);
+      padding: clamp(32px, 5vw, 72px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .eyebrow {
+      margin: 0 0 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--sage);
+    }
+    .cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 0 22px;
+      border-radius: 999px;
+      background: var(--orange);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: none;
+      border: 0;
+      cursor: pointer;
+    }
+    .cta-ghost {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 46px;
+      padding: 0 20px;
+      border-radius: 999px;
+      border: 1px solid rgba(238, 242, 239, 0.28);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 500;
+      text-decoration: none;
+    }
+    .check-badge {
+      width: 48px;
+      height: 48px;
+      border-radius: 999px;
+      background: var(--orange);
+      color: #fff;
+      display: inline-grid;
+      place-items: center;
+      margin-bottom: 18px;
+    }
+
+    /* V1: Editorial Split */
+    .v1-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: clamp(28px, 4vw, 64px);
+      align-items: center;
+    }
+    .v1-title {
+      margin: 0 0 12px;
+      font-family: var(--serif);
+      font-size: clamp(42px, 4.6vw, 64px);
+      line-height: 1.02;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .v1-lede {
+      margin: 0 0 28px;
+      font-size: 19px;
+      color: var(--muted);
+      max-width: 42ch;
+      line-height: 1.5;
+    }
+    .v1-list {
+      display: grid;
+      gap: 14px;
+      margin: 0 0 28px;
+      padding: 22px 0;
+      border-top: 1px solid var(--dark-line);
+      border-bottom: 1px solid var(--dark-line);
+    }
+    .v1-row {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 12px;
+      font-size: 16px;
+    }
+    .v1-row span {
+      font-size: 12.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--sage);
+      padding-top: 3px;
+    }
+    .v1-photo {
+      border-radius: 20px;
+      overflow: hidden;
+      height: clamp(360px, 56vh, 520px);
+    }
+    .v1-photo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* V2: Alabaster Appointment Pass */
+    .v2-pass {
+      width: min(100%, 620px);
+      margin: 0 auto;
+      background: #f6f4ef;
+      color: var(--ink);
+      border-radius: 24px;
+      overflow: hidden;
+    }
+    .v2-top {
+      padding: 36px 36px 28px;
+      border-bottom: 2px dashed rgba(20, 34, 28, 0.16);
+      text-align: center;
+    }
+    .v2-top h3 {
+      margin: 0 0 8px;
+      font-family: var(--serif);
+      font-size: clamp(34px, 3.6vw, 48px);
+      line-height: 1.04;
+    }
+    .v2-top p {
+      margin: 0;
+      font-size: 17px;
+      color: #4f5952;
+    }
+    .v2-bottom {
+      padding: 28px 36px 34px;
+      display: grid;
+      gap: 18px;
+    }
+    .v2-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .v2-item small {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--orange);
+      margin-bottom: 4px;
+    }
+    .v2-item strong {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.4;
+      display: block;
+    }
+
+    /* V3: Architectural Statement */
+    .v3-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      padding-bottom: 36px;
+      border-bottom: 1px solid var(--dark-line);
+      margin-bottom: 36px;
+    }
+    .v3-title {
+      margin: 0;
+      font-family: var(--serif);
+      font-size: clamp(48px, 6.2vw, 84px);
+      line-height: 0.98;
+      letter-spacing: -0.025em;
+    }
+    .v3-cols {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 28px;
+      margin-bottom: 40px;
+    }
+    .v3-num {
+      font-family: var(--serif);
+      font-size: 28px;
+      color: var(--orange);
+      margin: 0 0 10px;
+    }
+    .v3-cols h4 {
+      margin: 0 0 6px;
+      font-size: 18px;
+    }
+    .v3-cols p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+      line-height: 1.5;
+    }
+
+    /* V4: Sanctuary Banner */
+    .v4-wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      text-align: center;
+      width: 100%;
+    }
+    .v4-banner {
+      height: 220px;
+      border-radius: 18px;
+      overflow: hidden;
+      margin: 28px 0;
+    }
+    .v4-banner img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .v4-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      text-align: left;
+    }
+    .v4-card {
+      background: var(--dark-card);
+      border: 1px solid var(--dark-line);
+      border-radius: 16px;
+      padding: 18px;
+    }
+    .v4-card small {
+      display: block;
+      color: var(--sage);
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 6px;
+    }
+
+    /* V5: Concierge Two-Column */
+    .v5-grid {
+      display: grid;
+      grid-template-columns: 0.9fr 1.1fr;
+      gap: clamp(28px, 4vw, 64px);
+      align-items: center;
+    }
+    .v5-stack {
+      display: grid;
+      gap: 14px;
+    }
+    .v5-item {
+      display: grid;
+      grid-template-columns: 44px 1fr;
+      gap: 16px;
+      align-items: start;
+      background: var(--dark-card);
+      border: 1px solid var(--dark-line);
+      border-radius: 18px;
+      padding: 20px 22px;
+    }
+    .v5-step {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      background: rgba(217, 93, 36, 0.18);
+      color: #ff9c70;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .v5-item h4 { margin: 0 0 4px; font-size: 17px; }
+    .v5-item p { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.45; }
+
+    @media (max-width: 860px) {
+      .v1-grid, .v2-grid, .v3-cols, .v4-cards, .v5-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>"You're Booked" — 5 Visual Variations</h1>
+    <div class="pills" id="pills">
+      <button class="pill active" data-v="1">V1: Editorial Split</button>
+      <button class="pill" data-v="2">V2: Appointment Pass</button>
+      <button class="pill" data-v="3">V3: Architectural Type</button>
+      <button class="pill" data-v="4">V4: Sanctuary Banner</button>
+      <button class="pill" data-v="5">V5: Concierge Cards</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <!-- V1 -->
+    <section class="variation active" data-panel="1">
+      <div class="var-meta">
+        <h2>V1 — Editorial Split (Photo + Ledger)</h2>
+        <p>Pairs confirmation hierarchy with our sunlit studio photo on the right.</p>
+      </div>
+      <div class="shell">
+        <div class="v1-grid">
+          <div>
+            <div class="check-badge">✓</div>
+            <p class="eyebrow">Pearl District · 1214 NW Flanders St</p>
+            <h3 class="v1-title">You're booked.</h3>
+            <p class="v1-lede">Your time is held. We'll send a reminder the day before and look forward to welcoming you.</p>
+            <div class="v1-list">
+              <div class="v1-row"><span>Studio</span><div>1214 NW Flanders St, Pearl District, Portland, OR</div></div>
+              <div class="v1-row"><span>Arrival</span><div>Please arrive 10 minutes early for check-in</div></div>
+              <div class="v1-row"><span>Bring</span><div>Photo ID and your dental insurance card</div></div>
+            </div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <a class="cta" href="#">Return to studio</a>
+              <a class="cta-ghost" href="tel:+15035550194">Need to reschedule? (503) 555-0194</a>
+            </div>
+          </div>
+          <div class="v1-photo">
+            <img src="http://localhost:3000/images/about-studio.webp" alt="Alder & Oak Studio" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- V2 -->
+    <section class="variation" data-panel="2">
+      <div class="var-meta">
+        <h2>V2 — Alabaster Appointment Pass</h2>
+        <p>High-contrast cream ticket card on the dark shell — feels tangible and memorable.</p>
+      </div>
+      <div class="shell">
+        <div class="v2-pass">
+          <div class="v2-top">
+            <div class="check-badge" style="margin:0 auto 14px;">✓</div>
+            <p class="eyebrow" style="color:#4f5952;">Confirmed · Pearl District Studio</p>
+            <h3>You're booked.</h3>
+            <p>Your chair is reserved. We look forward to seeing you.</p>
+          </div>
+          <div class="v2-bottom">
+            <div class="v2-grid">
+              <div class="v2-item"><small>Location</small><strong>1214 NW Flanders St, Portland, OR</strong></div>
+              <div class="v2-item"><small>Arrival</small><strong>10 minutes early</strong></div>
+              <div class="v2-item"><small>Bring</small><strong>Photo ID &amp; insurance card</strong></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding-top:16px;border-top:1px solid rgba(20,34,28,0.12);flex-wrap:wrap;gap:12px;">
+              <span style="font-size:14px;color:#4f5952;">Need to reschedule? <strong>(503) 555-0194</strong></span>
+              <a class="cta" href="#">Back to home</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- V3 -->
+    <section class="variation" data-panel="3">
+      <div class="var-meta">
+        <h2>V3 — Architectural Typographic Statement</h2>
+        <p>Bold editorial display scale with a 3-column numbered preparation grid.</p>
+      </div>
+      <div class="shell">
+        <div class="v3-top">
+          <div>
+            <p class="eyebrow">Confirmed · Pearl District, Portland</p>
+            <h3 class="v3-title">You're booked.</h3>
+          </div>
+          <p style="margin:0;max-width:34ch;color:var(--muted);font-size:18px;line-height:1.5;">Your time is held. Everything you need before arriving is below.</p>
+        </div>
+        <div class="v3-cols">
+          <div><p class="v3-num">01</p><h4>Find the studio</h4><p>1214 NW Flanders St, Pearl District. Step-free entry with paid garage at NW 12th.</p></div>
+          <div><p class="v3-num">02</p><h4>Arrive 10 minutes early</h4><p>Gives you time to settle in without rushing before your visit starts.</p></div>
+          <div><p class="v3-num">03</p><h4>What to bring</h4><p>A photo ID and your dental insurance card if you're using PPO coverage.</p></div>
+        </div>
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;">
+          <a class="cta" href="#">Back to studio</a>
+          <a class="cta-ghost" href="tel:+15035550194">Reschedule: (503) 555-0194</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- V4 -->
+    <section class="variation" data-panel="4">
+      <div class="var-meta">
+        <h2>V4 — Sanctuary Banner</h2>
+        <p>Centered confirmation with a wide studio lounge photo strip and 3 crisp cards.</p>
+      </div>
+      <div class="shell">
+        <div class="v4-wrap">
+          <div class="check-badge" style="margin:0 auto 14px;">✓</div>
+          <p class="eyebrow">Pearl District · 1214 NW Flanders St</p>
+          <h3 class="v1-title" style="font-size:clamp(38px,4.2vw,56px);">You're booked.</h3>
+          <p class="v1-lede" style="margin:0 auto;">Your time is held. We look forward to seeing you.</p>
+          <div class="v4-banner">
+            <img src="http://localhost:3000/images/why-care.webp" alt="Alder & Oak lounge" />
+          </div>
+          <div class="v4-cards">
+            <div class="v4-card"><small>Location</small>1214 NW Flanders St, Portland, OR</div>
+            <div class="v4-card"><small>Arrival</small>Please arrive 10 minutes early.</div>
+            <div class="v4-card"><small>Bring</small>Photo ID and your insurance card.</div>
+          </div>
+          <p style="margin:24px 0 0;font-size:15px;color:var(--muted);">Need to reschedule? Call <a href="tel:+15035550194" style="color:#fff;">(503) 555-0194</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- V5 -->
+    <section class="variation" data-panel="5">
+      <div class="var-meta">
+        <h2>V5 — Concierge Two-Column Checklist</h2>
+        <p>Left anchor for confirmation &amp; actions; right column for 3 elevated preparation cards.</p>
+      </div>
+      <div class="shell">
+        <div class="v5-grid">
+          <div>
+            <div class="check-badge">✓</div>
+            <p class="eyebrow">Pearl District · 1214 NW Flanders St</p>
+            <h3 class="v1-title">You're booked.</h3>
+            <p class="v1-lede">Your time is held. We look forward to seeing you at the studio.</p>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;">
+              <a class="cta" href="#">Back to home</a>
+              <a class="cta-ghost" href="tel:+15035550194">(503) 555-0194</a>
+            </div>
+          </div>
+          <div class="v5-stack">
+            <div class="v5-item"><div class="v5-step">1</div><div><h4>Studio address</h4><p>1214 NW Flanders St, Pearl District, Portland, OR</p></div></div>
+            <div class="v5-item"><div class="v5-step">2</div><div><h4>Arrive 10 minutes early</h4><p>Gives you time to check in calmly before your chair time.</p></div></div>
+            <div class="v5-item"><div class="v5-step">3</div><div><h4>Bring ID &amp; insurance card</h4><p>We verify your PPO benefits so there are no surprises at the desk.</p></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    document.querySelectorAll("#pills .pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const v = btn.dataset.v;
+        document.querySelectorAll("#pills .pill").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".variation").forEach((p) => p.classList.toggle("active", p.dataset.panel === v));
+      });
+    });
+  </script>
+</body>
+</html>

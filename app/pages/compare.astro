@@ -1,0 +1,115 @@
+---
+// Gate 2 review aid: palette (O1–O3) and type-pairing (F1–F4) comparison. Not a production route.
+import "../globals.css";
+import "../compare/fonts.css";
+
+const brand = { pine: "#20513c", pineDeep: "#16382a", sage: "#a9cbb4", ink: "#151a17", muted: "#4c5a52", dark: "#131a15" };
+
+const schemes = [
+  { id: "O1", name: "Sage mist", note: "Recommended — cool green-grey, pine reads as family", ground: "#eef2ef", raised: "#f8faf8", chip: "#e1e8e3", hairline: "#d2dbd5", placeholder: "#dce3de", onDark: "#eef2ef" },
+  { id: "O2", name: "Neutral paper", note: "Most minimal — pine gets the most punch", ground: "#f7f7f5", raised: "#ffffff", chip: "#ecece9", hairline: "#e0e1dd", placeholder: "#e6e7e3", onDark: "#f3f4f1" },
+  { id: "O3", name: "Stone", note: "Deeper, quieter — white cards pop", ground: "#e6eae7", raised: "#f6f8f6", chip: "#d9dfdb", hairline: "#c9d2cc", placeholder: "#d3dad5", onDark: "#eef2ef" },
+];
+
+const pairings = [
+  { id: "F1", display: "Erode", body: "Satoshi", why: "Open serif with clear contrast + modernist sans. Editorial, trustworthy, warm without cream." },
+  { id: "F2", display: "Gambetta", body: "General Sans", why: "Text serif built for reading + orderly rationalist sans. Calmest, most 'clinic of record'." },
+  { id: "F3", display: "Satoshi", body: "Satoshi", why: "One modernist family, grotesk with geometric touches. Cleanest, most minimal." },
+  { id: "F4", display: "Cabinet Grotesk", body: "Supreme", why: "Contemporary grotesk with subtle stroke contrast + neutral sans. Confident, modern." },
+];
+
+const headline = "Downtown Portland dentist with prices on the page, not on the phone.";
+const body = "Alder & Oak Dental Studio is a Portland clinic for cleanings, new-patient exams, Invisalign plans, implants and same-day emergency visits. Every price and deposit is printed before you book.";
+const card = { title: "New Patient Exam + 3D X-Ray", text: "First visit with imaging, a full chart and a plan you keep.", price: "$149 · $25 deposit due today" };
+---
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Compare — palettes & type</title>
+</head>
+<body>
+  <header class="top">
+    <h1>Alder & Oak — Gate 2 comparison</h1>
+    <p>Section 1: three neutral schemes (current type). Section 2: four type pairings on O1. Brand colours (pine, sage, charcoal) are fixed in both.</p>
+  </header>
+
+  <h2 class="label">1 · Palette schemes</h2>
+  <div class="grid3">
+    {schemes.map((s) => (
+      <section class="board" style={`--g:${s.ground};--r:${s.raised};--c:${s.chip};--h:${s.hairline};--p:${s.placeholder};--od:${s.onDark};--df:var(--font-display);--bf:var(--font-body)`}>
+        <div class="tag">{s.id} · {s.name}<span>{s.note}</span></div>
+        <nav><b>Alder & Oak</b><span>Services · About · Visit</span><a class="btn sm">Book</a></nav>
+        <h3 class="hl">{headline}</h3>
+        <p class="bd">{body}</p>
+        <a class="btn">Book your visit</a>
+        <div class="media"></div>
+        <div class="card"><span class="chip">Most booked</span><h4>{card.title}</h4><p>{card.text}</p><div class="price">{card.price}</div></div>
+        <form class="pills" onsubmit="return false"><input placeholder="Name" /><input placeholder="Phone" /><input class="full" placeholder="Message" /><button aria-label="Send">→</button></form>
+        <div class="darkcard"><h4>Same-day emergency? We'll see you today.</h4><p>(503) 555-0194 · Open Saturdays 9:00–13:00</p></div>
+        <ul class="swatches">
+          {[["ground", s.ground], ["raised", s.raised], ["chip", s.chip], ["hairline", s.hairline], ["pine", brand.pine], ["sage", brand.sage], ["ink", brand.ink], ["dark", brand.dark]].map(([n, v]) => <li><i style={`background:${v}`}></i>{n}<code>{v}</code></li>)}
+        </ul>
+      </section>
+    ))}
+  </div>
+
+  <h2 class="label">2 · Type pairings (on O1 Sage mist)</h2>
+  <div class="grid2">
+    {pairings.map((f) => (
+      <section class="board" style={`--g:${schemes[0].ground};--r:${schemes[0].raised};--c:${schemes[0].chip};--h:${schemes[0].hairline};--p:${schemes[0].placeholder};--od:${schemes[0].onDark};--df:'${f.display}';--bf:'${f.body}'`}>
+        <div class="tag">{f.id} · {f.display} / {f.body}<span>{f.why}</span></div>
+        <div class="big">Aa</div>
+        <h3 class="hl">{headline}</h3>
+        <p class="bd">{body}</p>
+        <div class="row"><a class="btn">Book your visit</a><a class="ghost">See all prices</a></div>
+        <div class="card"><h4>{card.title}</h4><p>{card.text}</p><div class="price">{card.price}</div></div>
+        <p class="meta">Display {f.display} 500/600 · Body {f.body} 400/500 · via Fontshare, self-hosted</p>
+      </section>
+    ))}
+  </div>
+</body>
+</html>
+
+<style is:global>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #d9dcda; color: #151a17; font-family: var(--font-body); padding: 40px; }
+  .top h1 { font: 600 28px/1.2 var(--font-display); margin: 0 0 8px; }
+  .top p { margin: 0 0 32px; color: #4c5a52; max-width: 70ch; }
+  .label { font: 600 13px/1 var(--font-body); letter-spacing: .08em; text-transform: uppercase; color: #4c5a52; margin: 40px 0 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
+  @media (max-width: 1100px) { .grid3, .grid2 { grid-template-columns: 1fr; } }
+  .board { background: var(--g); border-radius: 24px; padding: 32px; font-family: var(--bf), sans-serif; display: flex; flex-direction: column; gap: 18px; }
+  .tag { font: 600 13px/1.3 var(--font-body); color: #20513c; display: flex; flex-direction: column; gap: 4px; padding-bottom: 14px; border-bottom: 1px solid var(--h); }
+  .tag span { font-weight: 400; color: #4c5a52; }
+  nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: #4c5a52; }
+  nav b { font-family: var(--df); color: #151a17; font-size: 17px; }
+  .hl { font: 500 34px/1.08 var(--df), sans-serif; letter-spacing: -0.02em; margin: 6px 0 0; color: #151a17; }
+  .bd { font-size: 16px; line-height: 1.55; color: #4c5a52; margin: 0; }
+  .big { font: 500 96px/1 var(--df), sans-serif; color: #20513c; letter-spacing: -0.03em; }
+  .btn { align-self: flex-start; background: #20513c; color: #fff; border-radius: 999px; padding: 13px 24px; font: 500 15px/1 var(--bf), sans-serif; text-decoration: none; cursor: pointer; }
+  .btn:hover { background: #16382a; }
+  .btn.sm { padding: 9px 16px; font-size: 13px; }
+  .ghost { color: #20513c; font-weight: 500; text-decoration: underline; text-underline-offset: 4px; align-self: center; }
+  .row { display: flex; gap: 20px; }
+  .media { height: 140px; border-radius: 20px; background: var(--p); }
+  .card { background: var(--r); border: 1px solid var(--h); border-radius: 24px; padding: 22px; }
+  .card h4 { font: 500 20px/1.2 var(--df), sans-serif; margin: 8px 0 6px; }
+  .card p { margin: 0 0 14px; color: #4c5a52; font-size: 15px; line-height: 1.5; }
+  .price { padding-top: 12px; border-top: 1px solid var(--h); font-weight: 500; color: #20513c; font-size: 15px; }
+  .chip { display: inline-block; background: var(--c); border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 500; color: #16382a; }
+  .pills { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; }
+  .pills input { border: 1px solid #6b7a70; background: var(--r); border-radius: 999px; padding: 14px 18px; font: 15px var(--bf), sans-serif; min-width: 0; }
+  .pills .full { grid-column: 1 / 3; }
+  .pills button { grid-row: 1 / 3; grid-column: 3; width: 56px; border-radius: 999px; border: 0; background: #20513c; color: #fff; font-size: 22px; cursor: pointer; }
+  .darkcard { background: #131a15; color: var(--od); border-radius: 28px; padding: 26px; }
+  .darkcard h4 { font: 500 22px/1.2 var(--df), sans-serif; margin: 0 0 8px; }
+  .darkcard p { margin: 0; opacity: .8; font-size: 14px; }
+  .swatches { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; font-size: 12px; color: #4c5a52; }
+  .swatches li { display: flex; flex-direction: column; gap: 3px; }
+  .swatches i { height: 34px; border-radius: 10px; border: 1px solid rgba(0,0,0,.08); }
+  .swatches code { font-size: 11px; }
+  .meta { font-size: 12px; color: #4c5a52; margin: 0; }
+</style>

@@ -1,0 +1,11 @@
+# Copy to .dev.vars (gitignored) for local dev. Production: `npx wrangler secret put <KEY>` for secrets.
+# Shared secret sent as X-Booking-Secret; every n8n webhook rejects requests without it.
+BOOKING_SECRET=replace-with-a-long-random-string
+# Public base URL of your n8n instance (https, or http://localhost:5678 for local n8n).
+N8N_WEBHOOK_BASE_URL=https://your-n8n-host.example
+# GoHighLevel booking widget base + one calendar slug per service.
+GHL_CALENDAR_BASE_URL=https://api.leadconnectorhq.com/widget/booking/
+GHL_CAL_SLUG_HYGIENE=
+GHL_CAL_SLUG_NEW_PATIENT=
+GHL_CAL_SLUG_CONSULT=
+GHL_CAL_SLUG_EMERGENCY=

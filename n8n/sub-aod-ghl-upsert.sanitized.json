@@ -1,0 +1,839 @@
+﻿{
+  "name": "AOD-GHL-Upsert",
+  "nodes": [
+    {
+      "id": "trig-ghl-1",
+      "name": "Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        80,
+        320
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "code-ghl-build",
+      "name": "BuildPayloads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: normalize any AOD-GHL-Upsert op into GHL v2 payloads (upsert / set_fields_then_tag / opt_out)\nconst LOCATION_ID = 'sBOsNPFLtW9D7yanTgLg';\nconst PIPELINE_ID = 'aQcqvAVX81F6DrhxCrJ7';\nconst STAGES = {\n  'New / Reactivated':   '59d9364f-c07c-4d43-af00-466c16368815',\n  'Risk-Flagged':        '3df1fb37-00f0-4f7e-951e-94d8bae9e0b0',\n  'Confirmed':           'a4a82932-5a32-40b4-a353-d4086f46fe2d',\n  'Showed':              '1326cf01-66be-454b-b4c9-caaa540bc0a9',\n  'No-Show Rescue':      'fbadab26-c4e3-4d53-b762-1559d3825ad1',\n  'Treatment Plan Sent': '396fd051-8601-4b04-ab11-2a810dac5fae',\n  'Won':                 '02152681-31a5-422f-908d-b837bf7e5264',\n};\nconst CF = {\n  lead_id: 'I1Fr88I8cCP2jgFR54qC',\n  segment: 's1e9Tce4Md98BzmYfrky',\n  language: 'YUNcjQv4Du2c5ep3JNjy',\n  sync_source: 'eEerr56dlDhcKEyao1kn',\n  campaign_id: 'BYuNYwAsE9lQFxdoN0fI',\n  noshow_risk_score: 'FOGyVWszbwVfUneFx3VX',\n  prior_noshows: 'oMT9EscEUYAbDQV7GKQ4',\n  reschedule_count: 'y7ZVxyGOuXtAyofpDto6',\n  deposit_status: '9nb4KUG3bawQO1w9MZar',\n  treatment_plan_value: 'R9gusG6oTe7JJCUakUUm',\n  referred_by: 'AxDMSnddEPVIOx6fKQK3',\n  booking_for_other: 'FobexU2jP2u2Xx7HfGXe',\n  patient_name: 'X6KG0qvpwDmSfPz4X0Dh',\n  patient_relationship: 'HNO7rTVLk7OVo8ONiM6o',\n  consent_version: 'Sn8a0z59wz4pQBZIfp7G',\n  consent_at: 'DDVGqhcSqNhcXHtTwqTw',\n  utm_source: 'rimt4jITC5911jhN3Bvj',\n  utm_medium: 'uTr0OMupMJJi2ydIh2fq',\n  utm_campaign: 'Q0cqvwiva25tobIzREe8',\n  utm_content: 'iiS0oJEinfONugpNDyUt',\n  utm_term: '8RBc3AQpZJUxy71FvzJD',\n  landing_url: 'NBMVzuEF6v54NIjxW9Yi',\n  pay_link_url: 'rwTybyiVdiEhulU74Smx',\n  plan_link_url: 'CduEclythorYO8dB7RDf',\n  pay_link_expires_at: 'yKn1aws8kNNWXm6sc8Eg',\n};\nconst SEND_PREFIX = 'send:';\n\nconst sheet = ($('GetServiceSheet').first().json) || {};\nconst servicesByKey = sheet.servicesByKey || {};\n\nreturn $('Trigger').all().map((item) => {\n  const d = item.json || {};\n  const op = d.op || 'upsert';\n  const viaSendGuarded = d.via_send_guarded === true;\n  const rawTags = Array.isArray(d.tags) ? d.tags.map(String) : [];\n  // K1: send:* is only writable by the guarded send path\n  const guardedTags = rawTags.filter((t) => viaSendGuarded || !t.startsWith(SEND_PREFIX));\n\n  if (op === 'upsert') {\n    if (!d.lead_id || !d.email) throw new Error('AOD-GHL-Upsert: lead_id and email are required for upsert');\n\n    const moneyDollars = Number(d.price_cents != null ? Number(d.price_cents) / 100 : (d.treatment_plan_value || 0));\n    const customFields = [\n      { id: CF.lead_id, fieldValue: String(d.lead_id) },\n      { id: CF.sync_source, fieldValue: 'n8n' },\n    ];\n    const pushCf = (key, val) => {\n      if (val !== undefined && val !== null && val !== '') customFields.push({ id: CF[key], fieldValue: val });\n    };\n    pushCf('segment', d.segment);\n    pushCf('language', d.language || 'en');\n    pushCf('campaign_id', d.campaign_id);\n    if (d.noshow_risk_score !== undefined && d.noshow_risk_score !== null) pushCf('noshow_risk_score', Number(d.noshow_risk_score));\n    if (d.prior_noshows !== undefined && d.prior_noshows !== null) pushCf('prior_noshows', Number(d.prior_noshows));\n    if (d.reschedule_count !== undefined && d.reschedule_count !== null) pushCf('reschedule_count', Number(d.reschedule_count));\n    pushCf('deposit_status', d.deposit_status);\n    if (moneyDollars > 0) pushCf('treatment_plan_value', moneyDollars);\n    pushCf('referred_by', d.referred_by);\n    if (d.booking_for_other !== undefined) pushCf('booking_for_other', d.booking_for_other ? 'yes' : 'no');\n    pushCf('patient_name', d.patient_name);\n    pushCf('patient_relationship', d.patient_relationship);\n    pushCf('consent_version', d.consent_version);\n    pushCf('consent_at', d.consent_at);\n    pushCf('utm_source', d.utm_source);\n    pushCf('utm_medium', d.utm_medium);\n    pushCf('utm_campaign', d.utm_campaign);\n    pushCf('utm_content', d.utm_content);\n    pushCf('utm_term', d.utm_term);\n    pushCf('landing_url', d.landing_url);\n    pushCf('pay_link_url', d.pay_link_url);\n    pushCf('plan_link_url', d.plan_link_url);\n    pushCf('pay_link_expires_at', d.pay_link_expires_at);\n\n    const contactBody = {\n      locationId: LOCATION_ID,\n      firstName: d.first_name || '',\n      lastName: d.last_name || '',\n      email: String(d.email).trim().toLowerCase(),\n      phone: d.phone || undefined,\n      postalCode: d.zip || undefined,\n      source: d.source || 'batch_reactivation',\n      customFields,\n    };\n\n    const stageName = d.stage_name || 'New / Reactivated';\n    const stageId = STAGES[stageName] || STAGES['New / Reactivated'];\n\n    // C§8: <First Last> — <Service Label> (<lid>) + \" [For: <patient_name>]\" when booking for someone else\n    const serviceKey = d.service_key || '';\n    const serviceLabel = (servicesByKey[serviceKey] && servicesByKey[serviceKey].label) || serviceKey || 'visit';\n    const fullName = `${d.first_name || ''} ${d.last_name || ''}`.trim();\n    let oppName = `${fullName} — ${serviceLabel} (${d.lead_id})`.trim();\n    if (d.booking_for_other && d.patient_name) {\n      oppName += ` [For: ${d.patient_name}]`;\n    }\n\n    const oppBody = {\n      pipelineId: PIPELINE_ID,\n      locationId: LOCATION_ID,\n      name: oppName,\n      pipelineStageId: stageId,\n      status: d.opp_status || 'open',\n      monetaryValue: moneyDollars,\n    };\n\n    const tagSet = new Set(['sync:n8n', ...guardedTags]);\n\n    return {\n      json: {\n        op,\n        lead_id: d.lead_id,\n        contactBody,\n        oppBody,\n        tags: Array.from(tagSet),\n        monetaryValue: moneyDollars,\n        stage_id: stageId,\n        skip_opportunity: d.skip_opportunity === true,\n        ghl_opportunity_id: d.ghl_opportunity_id || '',\n      },\n    };\n  }\n\n  if (op === 'set_fields_then_tag') {\n    if (!d.contact_id) throw new Error('AOD-GHL-Upsert: contact_id is required for set_fields_then_tag');\n    const fields = (d.fields && typeof d.fields === 'object') ? d.fields : {};\n    const customFields = [];\n    for (const key of Object.keys(fields)) {\n      const val = fields[key];\n      if (val === undefined || val === null || val === '') continue;\n      if (!CF[key]) throw new Error(`AOD-GHL-Upsert: unknown custom field '${key}'`);\n      customFields.push({ id: CF[key], fieldValue: val });\n    }\n    return { json: { op, contact_id: String(d.contact_id), customFields, tags: guardedTags } };\n  }\n\n  if (op === 'opt_out') {\n    if (!d.contact_id) throw new Error('AOD-GHL-Upsert: contact_id is required for opt_out');\n    return { json: { op, contact_id: String(d.contact_id) } };\n  }\n\n  throw new Error(`AOD-GHL-Upsert: unknown op '${op}'`);\n});\n"
+      }
+    },
+    {
+      "id": "http-ghl-contact",
+      "name": "UpsertContact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        320
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify($json.contactBody) }}",
+        "method": "POST",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://services.leadconnectorhq.com/contacts/upsert"
+      }
+    },
+    {
+      "id": "wait-ghl-1",
+      "name": "Pace1",
+      "webhookId": "1aa8ed04-64a5-4c8f-9b00-7b5dda323645",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        320
+      ],
+      "parameters": {
+        "amount": 0.45,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "http-ghl-tags",
+      "name": "AddTags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        320
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify({ tags: $('BuildPayloads').item.json.tags }) }}",
+        "method": "POST",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $json.contact.id + '/tags' }}"
+      }
+    },
+    {
+      "id": "wait-ghl-2",
+      "name": "Pace2",
+      "webhookId": "50948443-94b9-45c3-8f87-8342fede761c",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1600,
+        320
+      ],
+      "parameters": {
+        "amount": 0.45,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "http-ghl-opp",
+      "name": "UpsertOpportunity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2040,
+        230
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify({ ...$('BuildPayloads').item.json.oppBody, contactId: $('UpsertContact').item.json.contact.id }) }}",
+        "method": "POST",
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://services.leadconnectorhq.com/opportunities/upsert"
+      }
+    },
+    {
+      "id": "code-ghl-out",
+      "name": "FormatResult",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: shape the upsert result for callers (keeps ghl ids, adds ok)\nreturn $input.all().map((item) => {\n  const b = $('BuildPayloads').item.json;\n  const c = $('UpsertContact').item.json;\n  const o = item.json || {};\n  return {\n    json: {\n      ok: true,\n      lead_id: b.lead_id,\n      ghl_contact_id: (c.contact && c.contact.id) || '',\n      ghl_opportunity_id: (o.opportunity && o.opportunity.id) || o.id || b.ghl_opportunity_id || '',\n      tags_applied: b.tags,\n      monetaryValue: b.monetaryValue,\n      stage_id: b.stage_id,\n      sync_source: 'n8n',\n    },\n  };\n});\n"
+      }
+    },
+    {
+      "id": "note-ghl-1",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        20,
+        140
+      ],
+      "parameters": {
+        "color": 6,
+        "content": "## 1. Fetch Price List & Route\nCalls `AOD-ServiceSheet` for live service labels and builds per-op GHL payloads, then switches on `op` (upsert / set_fields_then_tag / opt_out). An unknown op throws to `AOD-Error-Alert`.",
+        "height": 420,
+        "width": 900
+      }
+    },
+    {
+      "id": "note-ghl-2",
+      "name": "Note Tags",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        980,
+        140
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 2. Upsert Contact, Tags & Opportunity\nUpserts the contact and adds every non-`send:*` tag (`send:*` only with `via_send_guarded`), then the deal with the C§8 name + optional `[For: …]`, skipping it when `skip_opportunity` is set. A GHL non-2xx throws to `AOD-Error-Alert`.",
+        "height": 520,
+        "width": 1440
+      }
+    },
+    {
+      "id": "note-ghl-3",
+      "name": "Note Opp",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2480,
+        140
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 3. Guarded Field + Tag Write\n`set_fields_then_tag` writes custom fields (2xx required) then adds tags (`send:*` only with `via_send_guarded`) and returns `{ok, contact_id}` — no contact upsert, no deal. A GHL non-2xx throws to `AOD-Error-Alert`.",
+        "height": 420,
+        "width": 900
+      }
+    },
+    {
+      "id": "be7e04d0-9fa6-44a4-a508-36b8b02c8b9b",
+      "name": "GetServiceSheet",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        300,
+        320
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "o9NewEDRqhhIqmn1"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e08ac9de-f66a-41a6-86b4-9b71175a46e3",
+      "name": "RouteByOp",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        740,
+        320
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 3,
+        "output": "={{ $json.op === 'set_fields_then_tag' ? 1 : ($json.op === 'opt_out' ? 2 : 0) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "7a899e5f-744f-409c-bbb3-a2c8e64ac3a1",
+      "name": "ShouldSkipOpp",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1800,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "43c6b167-64a8-4423-9b9c-326a505f00e9",
+              "leftValue": "={{ $('BuildPayloads').item.json.skip_opportunity === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c5cb9084-0ffe-48b9-a184-e241eafc7d49",
+      "name": "MarkOppSkipped",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2040,
+        470
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: skip opportunity creation while keeping the result shape\nreturn [{ json: { skipped: true } }];"
+      }
+    },
+    {
+      "id": "b97e84d2-708b-4f7d-9b3a-ecebcb793a03",
+      "name": "SetFields",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2500,
+        320
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('BuildPayloads').item.json.contact_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customFields: $('BuildPayloads').item.json.customFields }) }}"
+      }
+    },
+    {
+      "id": "5cc393b5-d93d-4aa1-b514-e62e4005a25c",
+      "name": "PaceSft",
+      "webhookId": "8c3c8083-e70d-40cd-a7ba-8ae11c95b14a",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2720,
+        320
+      ],
+      "parameters": {
+        "amount": 0.45,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "1907ae38-a1d0-4363-9490-8b3e70c6c177",
+      "name": "AddTagsSft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2940,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('BuildPayloads').item.json.contact_id + '/tags' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tags: $('BuildPayloads').item.json.tags }) }}"
+      }
+    },
+    {
+      "id": "f402b192-aee6-462d-b042-daba9a1550ed",
+      "name": "ReturnSft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3160,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: return the set_fields_then_tag contract\nreturn [{ json: { ok: true, contact_id: $('BuildPayloads').item.json.contact_id } }];"
+      }
+    },
+    {
+      "id": "69a59d3c-0297-4216-8676-6dcaf9db2acd",
+      "name": "GetContact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3480,
+        320
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('BuildPayloads').item.json.contact_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "d7fe02ce-308b-4ba1-a944-09873bef8589",
+      "name": "ComputeOptOut",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3700,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: split current GHL tags into send:* (to remove) for the opt-out contract\nconst resp = $input.first().json || {};\nconst contact = resp.contact || resp;\nconst tags = Array.isArray(contact.tags) ? contact.tags.map(String) : [];\nconst sendTags = tags.filter((t) => t.startsWith('send:'));\nreturn [{ json: { ok: true, contact_id: $('BuildPayloads').item.json.contact_id, send_tags: sendTags } }];"
+      }
+    },
+    {
+      "id": "ce609a65-813c-4043-9ae9-013175779f0f",
+      "name": "HasSendTags",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        3920,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "9a58c42b-0618-4755-9364-840d9e79a3b4",
+              "leftValue": "={{ $json.send_tags.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "be9f1712-5074-49bc-907f-3efb4cc147ab",
+      "name": "RemoveSendTags",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4140,
+        200
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('BuildPayloads').item.json.contact_id + '/tags' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tags: $json.send_tags }) }}"
+      }
+    },
+    {
+      "id": "b935ccaf-6f1c-40b4-b5e4-280b399c3d26",
+      "name": "AddOptedOut",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4140,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('BuildPayloads').item.json.contact_id + '/tags' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tags: ['opted_out'] }) }}"
+      }
+    },
+    {
+      "id": "2223b9a1-96f0-485f-be53-707e450b3a72",
+      "name": "SetDnd",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4380,
+        440
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + $('BuildPayloads').item.json.contact_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ dnd: true, dndSettings: { Call: { status: 'active', message: '' }, Email: { status: 'active', message: '' }, SMS: { status: 'active', message: '' }, WhatsApp: { status: 'active', message: '' }, GMB: { status: 'active', message: '' }, FB: { status: 'active', message: '' } } }) }}"
+      }
+    },
+    {
+      "id": "10e8d2ce-5dd8-461c-83df-bcde30922de1",
+      "name": "ReturnOptOut",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        440
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: return the opt_out contract\nreturn [{ json: { ok: true, contact_id: $('BuildPayloads').item.json.contact_id } }];"
+      }
+    },
+    {
+      "id": "6cb59778-7055-48c4-8a00-47ae538fcb98",
+      "name": "Note OptOut",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3440,
+        140
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 1320,
+        "height": 520,
+        "content": "## 4. Opt-Out (DND all channels)\n`opt_out` reads the contact, strips every `send:*` tag, adds `opted_out`, and sets `dnd:true` with all six `dndSettings` channels active; it is idempotent and returns `{ok, contact_id}`. A GHL non-2xx throws to `AOD-Error-Alert`."
+      }
+    }
+  ],
+  "connections": {
+    "AddTags": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Pace2",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Pace1": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "AddTags",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "UpsertContact": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Pace1",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "UpsertOpportunity": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "FormatResult",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Trigger": {
+      "main": [
+        [
+          {
+            "node": "GetServiceSheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GetServiceSheet": {
+      "main": [
+        [
+          {
+            "node": "BuildPayloads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildPayloads": {
+      "main": [
+        [
+          {
+            "node": "RouteByOp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RouteByOp": {
+      "main": [
+        [
+          {
+            "node": "UpsertContact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SetFields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "GetContact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pace2": {
+      "main": [
+        [
+          {
+            "node": "ShouldSkipOpp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ShouldSkipOpp": {
+      "main": [
+        [
+          {
+            "node": "MarkOppSkipped",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "UpsertOpportunity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MarkOppSkipped": {
+      "main": [
+        [
+          {
+            "node": "FormatResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SetFields": {
+      "main": [
+        [
+          {
+            "node": "PaceSft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PaceSft": {
+      "main": [
+        [
+          {
+            "node": "AddTagsSft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AddTagsSft": {
+      "main": [
+        [
+          {
+            "node": "ReturnSft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GetContact": {
+      "main": [
+        [
+          {
+            "node": "ComputeOptOut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ComputeOptOut": {
+      "main": [
+        [
+          {
+            "node": "HasSendTags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HasSendTags": {
+      "main": [
+        [
+          {
+            "node": "RemoveSendTags",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AddOptedOut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RemoveSendTags": {
+      "main": [
+        [
+          {
+            "node": "AddOptedOut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AddOptedOut": {
+      "main": [
+        [
+          {
+            "node": "SetDnd",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SetDnd": {
+      "main": [
+        [
+          {
+            "node": "ReturnOptOut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

@@ -1,0 +1,160 @@
+---
+import Base from "../../layouts/Base.astro";
+import DarkCardShell from "../../../components/DarkCardShell.astro";
+import { LID } from "../../../lib/intakeRules";
+import { SERVICE_SHEET } from "../../../lib/serviceSheet";
+
+export const prerender = false;
+
+const rawLid = Astro.url.searchParams.get("lid");
+const lid = rawLid !== null && LID.test(rawLid) ? rawLid : null;
+const tel = SERVICE_SHEET.brand.phone.replace(/[^\d+]/g, "");
+---
+
+<Base title="You're booked | Alder & Oak Dental Studio" noindex>
+  <DarkCardShell labelledBy="thanks-heading" align="center">
+    <div class="thanks-v4">
+      <div class="thanks-badge" aria-hidden="true">✓</div>
+      <p class="thanks-site">Pearl District &middot; 1214 NW Flanders St</p>
+      <h1 id="thanks-heading">You&rsquo;re booked</h1>
+      <p class="thanks-note">Your time is held. We look forward to seeing you.</p>
+      {lid !== null && <p class="thanks-ref">Reference <strong>{lid}</strong></p>}
+
+      <div class="thanks-banner">
+        <img
+          src="/images/why-care.webp"
+          alt="Alder & Oak Dental Studio lounge in Portland's Pearl District"
+          loading="eager"
+          decoding="async"
+        />
+      </div>
+
+      <div class="thanks-cards" aria-label="Before you arrive">
+        <div class="thanks-card">
+          <small>Location</small>
+          <p>1214 NW Flanders St, Pearl District, Portland, OR</p>
+        </div>
+        <div class="thanks-card">
+          <small>Arrival</small>
+          <p>Arrive 10 minutes early.</p>
+        </div>
+        <div class="thanks-card">
+          <small>Bring</small>
+          <p>Bring a photo ID and your insurance card.</p>
+        </div>
+      </div>
+
+      <p class="thanks-call">
+        Need to reschedule? Call <a href={`tel:${tel}`}>(503) 555-0194</a>.
+      </p>
+    </div>
+  </DarkCardShell>
+</Base>
+
+<style>
+  .thanks-v4 {
+    width: 100%;
+    max-width: 840px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .thanks-badge {
+    width: 50px;
+    height: 50px;
+    border-radius: var(--radius-pill);
+    background: var(--color-cta-orange);
+    color: #ffffff;
+    display: grid;
+    place-items: center;
+    font-size: 22px;
+    font-weight: 700;
+    margin-bottom: var(--space-md);
+  }
+  .thanks-site {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  h1 {
+    margin: 0 0 var(--space-xs);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    letter-spacing: -0.02em;
+    font-size: clamp(38px, 4.4vw, 58px);
+    line-height: 1.02;
+  }
+  .thanks-note {
+    margin: 0;
+    font-size: var(--type-lede);
+    color: rgba(238, 242, 239, 0.82);
+    max-width: 52ch;
+  }
+  .thanks-ref {
+    margin: var(--space-sm) 0 0;
+    font-size: var(--type-meta);
+    color: rgba(238, 242, 239, 0.78);
+  }
+  .thanks-ref strong {
+    color: var(--color-text-on-dark);
+    font-weight: var(--weight-strong);
+  }
+  .thanks-banner {
+    width: 100%;
+    height: clamp(190px, 26svh, 250px);
+    border-radius: var(--radius-media);
+    overflow: hidden;
+    margin: var(--space-lg) 0 var(--space-md);
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .thanks-banner img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+  .thanks-cards {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-sm);
+    text-align: left;
+  }
+  .thanks-card {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(238, 242, 239, 0.14);
+    border-radius: var(--radius-media);
+    padding: clamp(16px, 2vw, 22px);
+  }
+  .thanks-card small {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  .thanks-card p {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.45;
+    color: rgba(238, 242, 239, 0.92);
+  }
+  .thanks-call {
+    margin: var(--space-lg) 0 0;
+    font-size: var(--type-meta);
+    color: rgba(238, 242, 239, 0.78);
+  }
+  @media (max-width: 760px) {
+    .thanks-cards {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

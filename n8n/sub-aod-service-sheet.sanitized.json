@@ -1,0 +1,206 @@
+﻿{
+  "name": "AOD-ServiceSheet",
+  "nodes": [
+    {
+      "id": "trig-ss-1",
+      "name": "Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        100,
+        320
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "http-ss-1",
+      "name": "FetchSheet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        380,
+        320
+      ],
+      "parameters": {
+        "method": "GET",
+        "options": {
+          "timeout": 8000
+        },
+        "url": "={{ ($json.site_base_url || $env.SITE_BASE_URL || 'https://alder-oak-dental.rigelworks.workers.dev').replace(/\\/+$/, '') + '/service-sheet.json' }}"
+      }
+    },
+    {
+      "id": "code-ss-1",
+      "name": "ValidateSheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        750,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: assert service-sheet/1 schema and build servicesByKey lookup map\nconst sheet = $input.first().json;\nif (!sheet || sheet.schema !== 'service-sheet/1') {\n  throw new Error(`Invalid service-sheet schema: ${sheet && sheet.schema}`);\n}\nif (!Array.isArray(sheet.services) || !Array.isArray(sheet.serviceAreaZips)) {\n  throw new Error('service-sheet/1 missing services or serviceAreaZips array');\n}\nconst servicesByKey = {};\nfor (const s of sheet.services) {\n  servicesByKey[s.key] = s;\n}\nreturn [{\n  json: {\n    schema: sheet.schema,\n    brand: sheet.brand,\n    hours: sheet.hours,\n    serviceAreaZips: sheet.serviceAreaZips,\n    services: sheet.services,\n    servicesByKey,\n    not_offered: sheet.not_offered || [],\n    policies: sheet.policies || {},\n  },\n}];"
+      }
+    },
+    {
+      "id": "note-ss-1",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        60,
+        220
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 1. Fetch Live Price List\nCalls `GET /service-sheet.json` from the site - prices are never hardcoded.",
+        "height": 300,
+        "width": 540
+      }
+    },
+    {
+      "id": "note-ss-2",
+      "name": "Note Validate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        660,
+        220
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 2. Verify & Build Lookup\nChecks `service-sheet/1` is valid and builds a fast `servicesByKey` map.",
+        "height": 300,
+        "width": 420
+      }
+    },
+    {
+      "id": "l79x-sheet-prep-alert",
+      "name": "PrepSheetAlert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Why Code: builds the frozen I5 input for a failed service-sheet read; kind/detail_code are the only fields, so no PII can reach Slack\nreturn [{ json: { kind: 'poll_failure', workflow: 'AOD-ServiceSheet', detail_code: 'service_sheet_fetch_failed' } }];"
+      }
+    },
+    {
+      "id": "l79x-sheet-alert",
+      "name": "AlertSheetFetchFailed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        1400,
+        320
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "l79x-sheet-throw",
+      "name": "ThrowSheetFetchFailed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1620,
+        320
+      ],
+      "parameters": {
+        "errorType": "errorMessage",
+        "errorMessage": "service_sheet_fetch_failed"
+      }
+    },
+    {
+      "id": "l79x-sheet-note-failure",
+      "name": "## 3. Fetch Failure",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1140,
+        220
+      ],
+      "parameters": {
+        "width": 700,
+        "height": 300,
+        "color": 6,
+        "content": "## 3. Fetch Failure\nA failed `GET /service-sheet.json` (timeout or non-2xx) raises one PII-free `AOD-Alert` (`poll_failure` / `service_sheet_fetch_failed`) and then throws, so every caller stops before sending a message with no live price. Failure path: if the alert itself fails the throw still happens."
+      }
+    }
+  ],
+  "connections": {
+    "FetchSheet": {
+      "main": [
+        [
+          {
+            "node": "ValidateSheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PrepSheetAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "FetchSheet",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "PrepSheetAlert": {
+      "main": [
+        [
+          {
+            "node": "AlertSheetFetchFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AlertSheetFetchFailed": {
+      "main": [
+        [
+          {
+            "node": "ThrowSheetFetchFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

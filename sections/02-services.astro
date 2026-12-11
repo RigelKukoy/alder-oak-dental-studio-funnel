@@ -1,0 +1,285 @@
+---
+const services = [
+  {
+    value: "6-Month Hygiene & Exam",
+    title: "6-Month Hygiene & Exam",
+    desc: "Due for a cleaning. Exam, polish and check-up in one visit.",
+    price: "$195",
+    terms: "No deposit",
+    action: "Book Cleaning",
+    photo: "/images/service-hygiene.webp",
+    photoAlt: "Sunlit hygiene suite with white oak cabinetry and polishing instruments",
+  },
+  {
+    value: "New Patient Exam + 3D X-Ray",
+    title: "New Patient Exam + 3D X-Ray",
+    desc: "First visit with imaging, a full chart and a plan you keep.",
+    price: "$149",
+    terms: "$25 deposit due today",
+    action: "Claim Exam",
+    tag: "Most booked",
+    photo: "/images/service-exam.webp",
+    photoAlt: "Consultation desk displaying a 3D dental arch scan in natural daylight",
+  },
+  {
+    value: "Invisalign Clear Aligner Plan",
+    title: "Invisalign Clear Aligner Plan",
+    desc: "Consult with a full written plan and a clear monthly payment breakdown.",
+    price: "Starting at $4,800",
+    terms: "$50 deposit due today",
+    action: "Review Plan",
+    photo: "/images/service-invisalign.webp",
+    photoAlt: "Clear aligner trays on a honed travertine dish beside an intraoral scanner",
+  },
+  {
+    value: "Dental Implant Consultation",
+    title: "Dental Implant Consultation",
+    desc: "Consult with imaging review and a fixed written quote.",
+    price: "Starting at $3,400",
+    terms: "$95 consult fee · $50 deposit",
+    action: "Review Plan",
+    photo: "/images/service-implants.webp",
+    photoAlt: "White oak consultation table with ceramic dental crown model and treatment dossier",
+  },
+  {
+    value: "Same-Day Emergency Exam",
+    title: "Same-Day Emergency Exam",
+    desc: "Pain, swelling or a broken tooth, seen today.",
+    price: "$125",
+    terms: "$25 deposit due today",
+    action: "Reserve Slot",
+    photo: "/images/service-emergency.webp",
+    photoAlt: "Calm sunlit dental treatment room ready for same-day arrival",
+  },
+];
+---
+
+<section class="services" id="services" aria-labelledby="services-heading">
+  <div class="services__inner site-width">
+    <div class="services__grid">
+      <div class="services__intro" data-reveal>
+        <h2 class="services__headline" id="services-heading">
+          What we do, <em>what it costs.</em>
+        </h2>
+      </div>
+
+      {
+        services.map((s, i) => (
+          <article class="services__card" data-reveal style={`--reveal-delay: ${(i + 1) * 55}ms`}>
+            <div class="services__media">
+              <img
+                class="services__img"
+                src={s.photo}
+                alt={s.photoAlt}
+                loading="lazy"
+                decoding="async"
+              />
+              {s.tag && <span class="services__tag">{s.tag}</span>}
+            </div>
+
+            <div class="services__card-body">
+              <div>
+                <h3 class="services__title">{s.title}</h3>
+                <p class="services__desc">{s.desc}</p>
+              </div>
+              <div class="services__card-foot">
+                <div class="services__pricing">
+                  <strong class="services__price">{s.price}</strong>
+                  <span class="services__terms">{s.terms}</span>
+                </div>
+                <a class="services__link" href="#book" data-book-visit={s.value}>
+                  {s.action} →
+                </a>
+              </div>
+            </div>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  /* 3-column × 2-row grid feature section:
+   * top-left cell is the bare typographic intro; the remaining 5 cells are tall borderless cards
+   * with the top 50% reserved as a full-bleed photo placeholder and the bottom 50% carrying
+   * title, copy, price, and booking action. */
+  .services {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: var(--color-ground-alabaster);
+    padding: clamp(72px, 8svh, var(--space-section)) 0;
+  }
+  .services__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-lg);
+  }
+  .services__intro {
+    padding: var(--space-xs) var(--space-lg) var(--space-lg) 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .services__headline {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: var(--type-h2);
+    font-weight: var(--weight-heading);
+    line-height: 1.04;
+    letter-spacing: -0.02em;
+    color: var(--color-ink);
+  }
+  .services__headline em {
+    display: block;
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: var(--weight-heading);
+    color: var(--color-accent-pine);
+  }
+  .services__lede {
+    margin: var(--space-md) 0 0;
+    max-width: 34ch;
+    font-size: var(--type-lede);
+    font-weight: var(--weight-body);
+    line-height: 1.5;
+    color: var(--color-text-muted);
+  }
+
+  .services__card {
+    background: var(--color-surface-raised);
+    border-radius: var(--radius-media);
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: 260px 1fr;
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+  .services__card:hover {
+    transform: translateY(-3px);
+  }
+
+  /* Top 50%: full-bleed editorial photo */
+  .services__media {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    background: var(--color-placeholder);
+    overflow: hidden;
+  }
+  .services__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    transition: transform 0.6s var(--ease-out);
+  }
+  .services__card:hover .services__img {
+    transform: scale(1.035);
+  }
+  .services__tag {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-raised);
+    color: var(--color-accent-pine);
+    font-size: 12px;
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.04em;
+  }
+
+  /* Bottom: compact copy + price + action */
+  .services__card-body {
+    padding: clamp(18px, 1.8vw, 24px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .services__title {
+    margin: 0;
+    font-family: var(--font-body);
+    font-size: var(--type-h3);
+    font-weight: var(--weight-strong);
+    line-height: 1.22;
+    color: var(--color-ink);
+  }
+  .services__desc {
+    margin: var(--space-xs) 0 0;
+    font-size: var(--type-body);
+    font-weight: var(--weight-body);
+    line-height: 1.5;
+    color: var(--color-text-muted);
+    text-wrap: pretty;
+  }
+  .services__card-foot {
+    margin-top: auto;
+    padding-top: var(--space-sm);
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .services__pricing {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .services__price {
+    font-family: var(--font-display);
+    font-size: clamp(24px, 1.8vw, 28px);
+    font-weight: var(--weight-strong);
+    color: var(--color-brand-primary);
+    line-height: 1.1;
+  }
+  .services__terms {
+    font-size: var(--type-meta);
+    font-weight: var(--weight-body);
+    color: var(--color-text-muted);
+  }
+  .services__link {
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    color: var(--color-cta-orange);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 180ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .services__link:hover {
+    color: var(--color-cta-orange-hover);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  @media (max-width: 1023px) {
+    .services__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .services__intro {
+      grid-column: 1 / -1;
+      padding: 0 0 var(--space-md);
+    }
+  }
+  @media (max-width: 640px) {
+    .services__grid {
+      grid-template-columns: 1fr;
+    }
+    .services__card {
+      grid-template-rows: 220px 1fr;
+    }
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLAnchorElement>("#services [data-book-visit]").forEach((link) => {
+    link.addEventListener("click", () => {
+      const visit = link.dataset.bookVisit;
+      if (!visit) return;
+      window.dispatchEvent(new CustomEvent("aod:book-open", { detail: { visit } }));
+    });
+  });
+</script>

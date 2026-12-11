@@ -1,0 +1,265 @@
+---
+import { findService } from "../lib/serviceSheet";
+
+const visitLabel = (key: string) => {
+  const service = findService(key);
+  if (!service) throw new Error(`service sheet is missing ${key}`);
+  return service.label;
+};
+
+const rows = [
+  {
+    layout: "wide-left",
+    left: {
+      quote: "The price was on the page before I called, and the invoice matched it to the dollar. No surprise line items, no waiting on a callback.",
+      avatar: "/images/review-linda.webp",
+      name: "Dana R.",
+      visit: visitLabel("hygiene_recall"),
+    },
+    right: {
+      quote: "Cracked a tooth on a Friday. Seen the same afternoon, and I knew the price before I sat down. Everything was calm and straightforward.",
+      avatar: "/images/review-don.webp",
+      name: "Marcus T.",
+      visit: visitLabel("emergency_visit"),
+    },
+  },
+  {
+    layout: "wide-right",
+    left: {
+      quote: "The Invisalign plan came in writing, monthly figure included. No hard sell, no surprises, and every question was answered before I signed anything.",
+      avatar: "/images/review-teresa.webp",
+      name: "Priya S.",
+      visit: visitLabel("invisalign_consult"),
+    },
+    right: {
+      quote: "First visit took ninety minutes because they actually walked me through the chart and 3D scan. I left with the full plan on paper.",
+      avatar: "/images/review-gloria.webp",
+      name: "Nadia F.",
+      visit: visitLabel("new_patient_exam"),
+    },
+  },
+  {
+    layout: "wide-left",
+    left: {
+      quote: "Booked a Saturday morning, parked in the garage next door, and was out in under an hour. Step-free the whole way.",
+      avatar: "/images/review-ray.webp",
+      name: "Ellis W.",
+      visit: visitLabel("hygiene_recall"),
+    },
+    right: {
+      quote: "The implant quote was fixed and in writing. Delta Dental was handled before I asked, and the deposit matched the printout.",
+      avatar: "/images/review-linda.webp",
+      name: "Rosa M.",
+      visit: visitLabel("implant_consult"),
+    },
+  },
+];
+---
+
+<section class="reviews" id="reviews" aria-labelledby="reviews-heading">
+  <div class="reviews__inner site-width">
+    <header class="reviews__head" data-reveal>
+      <h2 class="reviews__headline" id="reviews-heading">In their own words</h2>
+      <p class="reviews__meta">
+        <strong>4.9</strong> from 620 Google reviews <span class="reviews__chip">Demo reviews</span>
+      </p>
+    </header>
+
+    <div class="reviews__rows">
+      {
+        rows.map((row, idx) => (
+          <div class={`reviews__row reviews__row--${row.layout}`} data-reveal style={`--reveal-delay: ${idx * 70}ms`}>
+            <figure class="reviews__cell reviews__cell--left">
+              <blockquote class="reviews__quote">
+                <p>{row.left.quote}</p>
+              </blockquote>
+              <figcaption class="reviews__by">
+                <img
+                  class="reviews__avatar"
+                  src={row.left.avatar}
+                  alt=""
+                  width="44"
+                  height="44"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span class="reviews__who">
+                  <strong class="reviews__name">{row.left.name}</strong>
+                  <span class="reviews__visit">{row.left.visit}</span>
+                </span>
+              </figcaption>
+            </figure>
+
+            <figure class="reviews__cell reviews__cell--right">
+              <blockquote class="reviews__quote">
+                <p>{row.right.quote}</p>
+              </blockquote>
+              <figcaption class="reviews__by">
+                <img
+                  class="reviews__avatar"
+                  src={row.right.avatar}
+                  alt=""
+                  width="44"
+                  height="44"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span class="reviews__who">
+                  <strong class="reviews__name">{row.right.name}</strong>
+                  <span class="reviews__visit">{row.right.visit}</span>
+                </span>
+              </figcaption>
+            </figure>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<style>
+  /* Alternating asymmetric 2-column rows (62/38, 38/62, 62/38) separated by 1px hairlines,
+   * matching the Testimonials reference with moderate text sizing and no script signature. */
+  .reviews {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: var(--color-ground-alabaster);
+    padding: clamp(72px, 8svh, var(--space-section)) 0;
+  }
+  .reviews__head {
+    text-align: center;
+    margin-bottom: var(--space-2xl);
+  }
+  .reviews__headline {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--type-h2);
+    font-weight: var(--weight-heading);
+    line-height: 1.04;
+    letter-spacing: -0.02em;
+    color: var(--color-ink);
+  }
+  .reviews__meta {
+    margin: var(--space-md) 0 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--type-meta);
+    font-weight: var(--weight-body);
+    color: var(--color-text-muted);
+  }
+  .reviews__meta strong {
+    color: var(--color-brand-primary);
+  }
+  .reviews__chip {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-chip);
+    color: var(--color-accent-pine);
+    font-size: 12px;
+    font-weight: var(--font-weight-medium);
+  }
+
+  .reviews__rows {
+    margin-top: var(--space-lg);
+  }
+  .reviews__row {
+    display: grid;
+    border-bottom: 1px solid var(--color-hairline);
+  }
+  .reviews__row--wide-left {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+  .reviews__row--wide-right {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+  }
+
+  .reviews__cell {
+    margin: 0;
+    padding: clamp(28px, 3.6vw, 52px) clamp(24px, 3.2vw, 48px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--space-lg);
+  }
+  .reviews__cell--left {
+    padding-left: 0;
+  }
+  .reviews__cell--right {
+    padding-right: 0;
+    border-left: 1px solid var(--color-hairline);
+  }
+
+  .reviews__quote {
+    margin: 0;
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    line-height: 1.55;
+  }
+  .reviews__quote p {
+    margin: 0;
+  }
+
+  /* Moderate hierarchy: featured (wide) cell slightly larger than compact cell, never oversized */
+  .reviews__row--wide-left .reviews__cell--left .reviews__quote,
+  .reviews__row--wide-right .reviews__cell--right .reviews__quote {
+    font-size: clamp(22px, 1.8vw, 28px);
+    font-weight: var(--weight-body);
+    line-height: 1.42;
+  }
+  .reviews__row--wide-left .reviews__cell--right .reviews__quote,
+  .reviews__row--wide-right .reviews__cell--left .reviews__quote {
+    font-size: var(--type-body);
+    font-weight: var(--weight-body);
+    line-height: 1.55;
+    color: var(--color-text-muted);
+  }
+
+  .reviews__by {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .reviews__avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-pill);
+    object-fit: cover;
+    object-position: center top;
+    background: var(--color-surface-chip);
+    border: 1px solid var(--color-hairline);
+    flex-shrink: 0;
+  }
+  .reviews__who {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .reviews__name {
+    font-size: 14px;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-ink);
+  }
+  .reviews__visit {
+    font-size: 12.5px;
+    color: var(--color-text-muted);
+  }
+
+  @media (max-width: 860px) {
+    .reviews__row--wide-left,
+    .reviews__row--wide-right {
+      grid-template-columns: 1fr;
+    }
+    .reviews__cell--left,
+    .reviews__cell--right {
+      padding: var(--space-lg) 0;
+      border-left: 0;
+    }
+    .reviews__cell--right {
+      border-top: 1px solid var(--color-hairline);
+    }
+  }
+</style>

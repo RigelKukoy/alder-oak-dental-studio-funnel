@@ -1,0 +1,1706 @@
+---
+import { SERVICES } from "../lib/serviceSheet";
+import {
+  PATIENT_RELATIONSHIPS,
+  PATIENT_RELATIONSHIP_LABELS,
+} from "../lib/intakeRules";
+
+interface Props {
+  headingLevel?: "h1" | "h2";
+  idPrefix?: string;
+  startOpen?: boolean;
+  ctaHeadingId?: string;
+  ctaSite?: string;
+  ctaHeading?: string;
+  ctaLine?: string;
+}
+
+const { headingLevel = "h2", idPrefix = "book" } = Astro.props;
+const HeadTag = headingLevel === "h1" ? "h1" : "h2";
+
+// /book renders the wizard directly; the homepage card starts on the CTA.
+const isBookPage = /\/book(?:\/|\/index\.html)?$/.test(Astro.url.pathname);
+const {
+  startOpen = isBookPage,
+  ctaHeadingId = `${idPrefix}-cta-heading`,
+  ctaSite = "Pearl District \u00b7 1214 NW Flanders St",
+  ctaHeading = "Ready for your best smile? Request a slot.",
+  ctaLine = "Tell us what you need and we'll confirm your time by phone.",
+} = Astro.props;
+
+const idFor = (name: string) => `${idPrefix}-${name}`;
+const errFor = (name: string) => `${idPrefix}-${name}-err`;
+---
+
+<div class="bw" data-bw>
+  {
+    !startOpen && (
+      <div class="bw-cta" data-bw-cta>
+        <p class="bw-site">{ctaSite}</p>
+        <HeadTag class="bw-cta-title" id={ctaHeadingId}>
+          {ctaHeading}
+        </HeadTag>
+        <p class="bw-cta-line">{ctaLine}</p>
+        <div class="bw-cta-actions">
+          <a class="bw-cta-primary" href="/book" data-bw-open>
+            Book a visit
+          </a>
+          <a class="bw-cta-phone" href="tel:+15035550194">
+            (503) 555-0194
+          </a>
+        </div>
+      </div>
+    )
+  }
+  <div class="bw-stage" data-bw-stage hidden={!startOpen}>
+  <div class="bw-progress">
+    <p class="bw-progress-text" data-bw-progress>Step 1 of 5</p>
+    <div class="bw-progress-bar" data-bw-progress-bar aria-hidden="true"><span data-bw-progress-fill></span></div>
+  </div>
+  <form class="bw-form" data-bw-form novalidate>
+    <fieldset class="bw-lock" data-bw-lock>
+      <!-- Step 1: visit -->
+      <fieldset class="bw-step" data-bw-step="visit">
+        <legend tabindex="-1" data-bw-title>What brings you in?</legend>
+        <div class="bw-step-summary" data-bw-step-summary role="alert" hidden></div>
+        <div class="bw-cards">
+          {
+            SERVICES.map((s) => (
+              <label class="bw-card" data-bw-card>
+                <input
+                  class="bw-radio"
+                  type="radio"
+                  name="service_key"
+                  value={s.key}
+                  data-validate="service_key"
+                  aria-describedby={`${idFor(`service-${s.key}`)}-hint ${errFor("service_key")}`}
+                />
+                <span class="bw-card-body">
+                  <span class="bw-card-title">{s.label}</span>
+                  <span class="bw-card-meta" id={`${idFor(`service-${s.key}`)}-hint`}>
+                    {s.price.kind === "starting_at" ? `From ${s.price.display}` : s.price.display}
+                    {" · "}
+                    {s.deposit.required ? `Deposit ${s.deposit.display}` : "No deposit"}
+                  </span>
+                </span>
+                <span class="bw-check" aria-hidden="true">✓</span>
+              </label>
+            ))
+          }
+        </div>
+        <p class="bw-err-text" id={errFor("service_key")} hidden></p>
+      </fieldset>
+
+      <!-- Step 2: who -->
+      <fieldset class="bw-step" data-bw-step="who" hidden>
+        <legend tabindex="-1" data-bw-title>Who is this visit for?</legend>
+        <div class="bw-step-summary" data-bw-step-summary role="alert" hidden></div>
+        <div class="bw-cards">
+          <label class="bw-card" data-bw-card>
+            <input
+              class="bw-radio"
+              type="radio"
+              name="booking_for_other"
+              value="false"
+              data-validate="booking_for_other"
+              aria-describedby={`${idFor("who")}-hint ${errFor("booking_for_other")}`}
+            />
+            <span class="bw-card-body">
+              <span class="bw-card-title">Me</span>
+              <span class="bw-card-meta" id={`${idFor("who")}-hint`}>This visit is for me</span>
+            </span>
+            <span class="bw-check" aria-hidden="true">✓</span>
+          </label>
+          <label class="bw-card" data-bw-card>
+            <input
+              class="bw-radio"
+              type="radio"
+              name="booking_for_other"
+              value="true"
+              data-validate="booking_for_other"
+              aria-describedby={errFor("booking_for_other")}
+            />
+            <span class="bw-card-body">
+              <span class="bw-card-title">Someone else</span>
+              <span class="bw-card-meta">A child, spouse, or family member</span>
+            </span>
+            <span class="bw-check" aria-hidden="true">✓</span>
+          </label>
+        </div>
+        <p class="bw-err-text" id={errFor("booking_for_other")} hidden></p>
+      </fieldset>
+
+      <!-- Step 3 (Someone else only): patient -->
+      <fieldset class="bw-step" data-bw-step="patient" hidden>
+        <legend tabindex="-1" data-bw-title>About the patient</legend>
+        <div class="bw-step-summary" data-bw-step-summary role="alert" hidden></div>
+        <div class="field">
+          <label for={idFor("patient-name")}>Patient&rsquo;s full name</label>
+          <input
+            id={idFor("patient-name")}
+            name="patient_name"
+            type="text"
+            autocomplete="off"
+            placeholder="Jordan Reyes"
+            data-validate="patient_name"
+            aria-describedby={errFor("patient_name")}
+          />
+          <p class="bw-err-text" id={errFor("patient_name")} hidden></p>
+        </div>
+        <fieldset class="bw-rel" data-bw-rel disabled>
+          <legend>Relationship <span class="bw-opt">(optional)</span></legend>
+          <div class="bw-cards bw-cards-small">
+            {
+              PATIENT_RELATIONSHIPS.map((r) => (
+                <label class="bw-card bw-card-small" data-bw-card>
+                  <input
+                    class="bw-radio"
+                    type="radio"
+                    name="patient_relationship"
+                    value={r}
+                    data-validate="patient_relationship"
+                    aria-describedby={errFor("patient_relationship")}
+                  />
+                  <span class="bw-card-body">
+                    <span class="bw-card-title">{PATIENT_RELATIONSHIP_LABELS[r]}</span>
+                  </span>
+                  <span class="bw-check" aria-hidden="true">✓</span>
+                </label>
+              ))
+            }
+          </div>
+          <div class="bw-rel-clear">
+            <button type="button" class="bw-link" data-bw-rel-clear>Clear relationship</button>
+          </div>
+          <p class="bw-err-text" id={errFor("patient_relationship")} hidden></p>
+        </fieldset>
+      </fieldset>
+
+      <!-- Step 3/4: contact -->
+      <fieldset class="bw-step" data-bw-step="contact" hidden>
+        <legend tabindex="-1" data-bw-title>How can we reach you?</legend>
+        <div class="bw-step-summary" data-bw-step-summary role="alert" hidden></div>
+        <div class="field">
+          <label for={idFor("name")}>Your full name</label>
+          <input
+            id={idFor("name")}
+            name="name"
+            type="text"
+            autocomplete="name"
+            placeholder="Dana Reyes"
+            required
+            data-validate="name"
+            aria-describedby={errFor("name")}
+          />
+          <p class="bw-err-text" id={errFor("name")} hidden></p>
+        </div>
+        <div class="field">
+          <label for={idFor("phone")}>Phone number</label>
+          <input
+            id={idFor("phone")}
+            name="phone"
+            type="tel"
+            autocomplete="tel"
+            placeholder="(503) 555-0123"
+            required
+            data-validate="phone"
+            aria-describedby={errFor("phone")}
+          />
+          <p class="bw-err-text" id={errFor("phone")} hidden></p>
+        </div>
+        <div class="field">
+          <label for={idFor("email")}>Email</label>
+          <input
+            id={idFor("email")}
+            name="email"
+            type="email"
+            autocomplete="email"
+            placeholder="dana@example.com"
+            required
+            data-validate="email"
+            aria-describedby={errFor("email")}
+          />
+          <p class="bw-err-text" id={errFor("email")} hidden></p>
+        </div>
+      </fieldset>
+
+      <!-- Step 4/5: review -->
+      <fieldset class="bw-step" data-bw-step="review" hidden>
+        <legend tabindex="-1" data-bw-title>Review &amp; confirm</legend>
+        <div class="bw-step-summary" data-bw-step-summary role="alert" hidden></div>
+        <dl class="bw-review" data-bw-review></dl>
+        <fieldset class="bw-rel bw-how-soon">
+          <legend>How soon?</legend>
+          <div class="bw-cards bw-cards-small">
+            <label class="bw-card bw-card-small" data-bw-card>
+              <input
+                class="bw-radio"
+                type="radio"
+                name="how_soon"
+                value="this_week"
+                checked
+                data-validate="preferred_date"
+                aria-describedby={errFor("preferred_date")}
+              />
+              <span class="bw-card-body">
+                <span class="bw-card-title">This week (within 5 days)</span>
+              </span>
+              <span class="bw-check" aria-hidden="true">✓</span>
+            </label>
+            <label class="bw-card bw-card-small" data-bw-card>
+              <input
+                class="bw-radio"
+                type="radio"
+                name="how_soon"
+                value="next_week"
+                aria-describedby={errFor("preferred_date")}
+              />
+              <span class="bw-card-body">
+                <span class="bw-card-title">Next week or later</span>
+              </span>
+              <span class="bw-check" aria-hidden="true">✓</span>
+            </label>
+          </div>
+          <p class="bw-err-text" id={errFor("preferred_date")} hidden></p>
+        </fieldset>
+        <div class="field bw-field-notes">
+          <label for={idFor("message")}>Notes <span class="bw-opt">(optional)</span></label>
+          <textarea
+            id={idFor("message")}
+            name="message"
+            rows="4"
+            autocomplete="off"
+            placeholder="Anything our front desk should know? (Please omit detailed medical history.)"
+            data-validate="message"
+            aria-describedby={`${idFor("count")} ${errFor("message")}`}></textarea>
+          <p class="bw-hint" id={idFor("count")}>1,000 characters remaining</p>
+          <p class="bw-err-text" id={errFor("message")} hidden></p>
+        </div>
+        <div class="field check">
+          <input
+            id={idFor("consent")}
+            name="consent"
+            type="checkbox"
+            required
+            data-validate="consent"
+            aria-describedby={errFor("consent")}
+          />
+          <label for={idFor("consent")}
+            >I agree to receive email and SMS updates from Alder &amp; Oak Dental Studio about
+            my visit. View <a href="/privacy">Privacy</a>, <a href="/terms">Terms</a> &amp;
+            <a href="/sms-terms">SMS Terms</a>. Reply STOP to opt out.</label
+          >
+        </div>
+        <p class="bw-err-text" id={errFor("consent")} hidden></p>
+      </fieldset>
+
+      <div class="bw-nav">
+        <button type="button" class="bw-back" data-bw-back hidden>Back</button>
+        <button type="button" class="bw-next" data-bw-next hidden>Continue</button>
+        <button type="submit" class="bw-submit" data-bw-submit hidden>Request my visit</button>
+      </div>
+      <div class="bw-declined" data-bw-declined tabindex="-1" hidden></div>
+      <input class="hp" type="text" name="company" tabindex="-1" autocomplete="off" aria-hidden="true" />
+    </fieldset>
+  </form>
+  <div class="bw-done" data-bw-done hidden>
+    <div class="bw-done-head">
+      <HeadTag tabindex="-1" data-bw-done-title>Pick your time</HeadTag>
+      <p class="bw-done-ref" data-bw-done-ref></p>
+      <p class="bw-done-deposit" data-bw-done-deposit hidden></p>
+    </div>
+    <div class="bw-done-cal" data-bw-done-cal hidden>
+      <iframe data-bw-done-frame title="Pick your appointment time" loading="lazy"></iframe>
+      <p class="bw-done-link-wrap">
+        <a data-bw-done-link href="#" target="_blank" rel="noopener noreferrer">Open calendar in new tab</a>
+      </p>
+    </div>
+    <p data-bw-done-call hidden>We&rsquo;ll call within one business day to confirm your time.</p>
+  </div>
+  <div class="bw-live" role="status" aria-live="polite" data-bw-live></div>
+  <!-- 503 / offline recovery card. Rendered here so the scoped amber-card styles match the nodes
+       cloned out of it (JS-created nodes carry no scope attribute). Inert until cloned. -->
+  <template data-bw-recover>
+    <div class="bw-err">
+      <p>We couldn't send that just now. Your details are still here. <a href="tel:+15035550194">(503) 555-0194</a>.</p>
+      <button type="button" class="bw-retry">Try again</button>
+    </div>
+  </template>
+  <p class="bw-call">
+    Rather talk? Call <a href="tel:+15035550194">(503) 555-0194</a>.
+  </p>
+  </div>
+</div>
+
+<script>
+  import {
+    FIELD_ERRORS,
+    PATIENT_RELATIONSHIP_LABELS,
+    bookableDateOffset,
+    classify,
+    stepForField,
+    stepsFor,
+    validateAll,
+    validateField,
+    windowsForDate,
+  } from "../lib/intakeRules";
+  import { findService } from "../lib/serviceSheet";
+  import { captureAttribution, readAttribution } from "../lib/attribution";
+
+  for (const el of document.querySelectorAll<HTMLElement>("[data-bw]")) initWizard(el);
+
+  function initWizard(root: HTMLElement): void {
+    const form = root.querySelector<HTMLFormElement>("[data-bw-form]") ?? null;
+    const lock = root.querySelector<HTMLFieldSetElement>("[data-bw-lock]") ?? null;
+    const progress = root.querySelector<HTMLElement>("[data-bw-progress]") ?? null;
+    const progressBar = root.querySelector<HTMLElement>("[data-bw-progress-bar]") ?? null;
+    const progressFill = root.querySelector<HTMLElement>("[data-bw-progress-fill]") ?? null;
+    const backBtn = root.querySelector<HTMLButtonElement>("[data-bw-back]") ?? null;
+    const nextBtn = root.querySelector<HTMLButtonElement>("[data-bw-next]") ?? null;
+    const submitBtn = root.querySelector<HTMLButtonElement>("[data-bw-submit]") ?? null;
+    const live = root.querySelector<HTMLElement>("[data-bw-live]") ?? null;
+    const done = root.querySelector<HTMLElement>("[data-bw-done]") ?? null;
+    const messageInput = root.querySelector<HTMLTextAreaElement>('textarea[name="message"]') ?? null;
+    const relGroup = root.querySelector<HTMLFieldSetElement>("[data-bw-rel]") ?? null;
+    const reviewList = root.querySelector<HTMLElement>("[data-bw-review]") ?? null;
+    const cta = root.querySelector<HTMLElement>("[data-bw-cta]");
+    const stage = root.querySelector<HTMLElement>("[data-bw-stage]");
+    const ctaOpen = root.querySelector<HTMLAnchorElement>("[data-bw-open]");
+    const hasCta = cta !== null;
+
+    const PHONE_HREF = "tel:+15035550194";
+    const PHONE_LABEL = "(503) 555-0194";
+    const DECLINED_COPY = "We can't book that visit online. Call ";
+    const DECLINED_TAIL = " and we'll help.";
+    const BUSY_LABEL = "Sending…";
+    const SUBMIT_LABEL = "Request my visit";
+    const CLIENT_TIMEOUT_MS = 20000;
+    const MESSAGE_LIMIT = 1000;
+
+    type StepId = "visit" | "who" | "patient" | "contact" | "review";
+    const ALL_STEP_IDS: readonly StepId[] = ["visit", "who", "patient", "contact", "review"];
+    const STEP_FIELDS: Record<StepId, readonly string[]> = {
+      visit: ["service_key"],
+      who: ["booking_for_other"],
+      patient: ["patient_name", "patient_relationship"],
+      contact: ["name", "phone", "email"],
+      review: ["preferred_date", "time_window", "message", "consent"],
+    };
+
+    let key: string | null = null;
+    let inflight: AbortController | null = null;
+    let stepIndex = 0;
+    let isOpen = stage !== null && !stage.hidden;
+    let arrowNavigating = false;
+    const touched = new Set<string>();
+
+    function scrollNear(_el: HTMLElement): void {
+      // Keep the viewport steady while navigating or validating inside the form.
+    }
+
+    // The success screen is not a step; the counter and bar belong to the form only.
+    // The bar stays decorative (aria-hidden) either way; the counter only claims hidden already.
+    function setProgressVisible(visible: boolean): void {
+      if (progress) {
+        progress.hidden = !visible;
+        if (visible) progress.removeAttribute("aria-hidden");
+        else progress.setAttribute("aria-hidden", "true");
+      }
+      if (progressBar) progressBar.hidden = !visible;
+    }
+
+    function focusCta(): void {
+      scrollNear(cta ?? root);
+      ctaOpen?.focus({ preventScroll: true });
+    }
+
+    function openWizard(): void {
+      if (!stage) return;
+      if (isOpen) {
+        showStep(stepIndex, true);
+        return;
+      }
+      isOpen = true;
+      cta?.setAttribute("inert", "");
+      if (cta) cta.hidden = true;
+      stage.hidden = false;
+      showStep(stepIndex, true);
+    }
+
+    function closeWizard(): void {
+      if (!stage || !cta) return;
+      isOpen = false;
+      stage.hidden = true;
+      cta.hidden = false;
+      cta.removeAttribute("inert");
+      focusCta();
+    }
+
+  function fieldInput(field: string): HTMLElement | null {
+    return root?.querySelector<HTMLElement>(`[data-validate="${field}"]`) ?? null;
+  }
+
+  function errEl(field: string): HTMLElement | null {
+    const input = fieldInput(field);
+    if (!input) return null;
+    const described = input.getAttribute("aria-describedby") ?? "";
+    for (const id of described.split(/\s+/)) {
+      if (!id || !id.endsWith("-err")) continue;
+      const el = document.getElementById(id);
+      if (el) return el;
+    }
+    return null;
+  }
+
+  function panelFor(id: StepId): HTMLFieldSetElement | null {
+    return root?.querySelector<HTMLFieldSetElement>(`[data-bw-step="${id}"]`) ?? null;
+  }
+
+  function summaryFor(id: StepId): HTMLElement | null {
+    return panelFor(id)?.querySelector<HTMLElement>("[data-bw-step-summary]") ?? null;
+  }
+
+  function setError(field: string, message: string | null): void {
+    const target = fieldInput(field);
+    const err = errEl(field);
+    if (!target || !err) return;
+    if (message === null) {
+      err.hidden = true;
+      err.textContent = "";
+      target.removeAttribute("aria-invalid");
+    } else {
+      err.textContent = message;
+      err.hidden = false;
+      target.setAttribute("aria-invalid", "true");
+    }
+  }
+
+  function clearSummaries(): void {
+    for (const id of ALL_STEP_IDS) {
+      const box = summaryFor(id);
+      if (box) {
+        box.replaceChildren();
+        box.hidden = true;
+      }
+    }
+    const declined = root?.querySelector("[data-bw-declined]");
+    if (declined instanceof HTMLElement) {
+      declined.replaceChildren();
+      declined.hidden = true;
+    }
+  }
+
+  function clearErrors(): void {
+    for (const fields of Object.values(STEP_FIELDS)) {
+      for (const field of fields) setError(field, null);
+    }
+    clearSummaries();
+    live?.replaceChildren();
+  }
+
+  function focusField(field: string): void {
+    const target = fieldInput(field);
+    if (target instanceof HTMLElement) {
+      target.focus({ preventScroll: true });
+      scrollNear(target);
+    }
+  }
+
+  function showStepErrors(id: StepId, errors: Array<{ field: string; message: string }>): void {
+    for (const item of errors) {
+      touched.add(item.field);
+      setError(item.field, item.message);
+    }
+    const box = summaryFor(id);
+    if (!box) {
+      if (errors.length === 1 && errors[0]) focusField(errors[0].field);
+      return;
+    }
+    box.replaceChildren();
+    if (errors.length < 2) {
+      box.hidden = true;
+      if (errors[0]) focusField(errors[0].field);
+      return;
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "bw-summary-box";
+    const heading = document.createElement("h3");
+    heading.textContent = `Fix ${errors.length} fields to continue`;
+    wrap.append(heading);
+    const list = document.createElement("ul");
+    for (const item of errors) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = "#";
+      link.textContent = item.message;
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        focusField(item.field);
+      });
+      li.append(link);
+      list.append(li);
+    }
+    wrap.append(list);
+    box.append(wrap);
+    box.hidden = false;
+    box.tabIndex = -1;
+    box.focus({ preventScroll: true });
+    scrollNear(box);
+  }
+
+  function bookingForOther(): boolean {
+    const checked = root?.querySelector<HTMLInputElement>('input[name="booking_for_other"]:checked');
+    return checked?.value === "true";
+  }
+
+  function activeStepIds(): StepId[] {
+    return stepsFor(bookingForOther()).map((s) => s.id as StepId);
+  }
+
+  function syncWhoState(): void {
+    // The patient step only exists on the Someone else path. Disabling the fieldset also takes its
+    // values out of submission and validation; a name already typed is kept if they switch back.
+    const on = bookingForOther();
+    const patientStep = panelFor("patient");
+    if (patientStep) patientStep.disabled = !on;
+    if (relGroup) relGroup.disabled = !on;
+    if (!on) {
+      setError("patient_name", null);
+      setError("patient_relationship", null);
+    }
+  }
+
+  function currentStep(): StepId {
+    return activeStepIds()[stepIndex] ?? "visit";
+  }
+
+  function showStep(next: number, focus = true): void {
+    const ids = activeStepIds();
+    const totalSteps = ids.length + 1;
+    stepIndex = Math.max(0, Math.min(next, ids.length - 1));
+    const id = currentStep();
+    for (const sid of ALL_STEP_IDS) {
+      const panel = panelFor(sid);
+      if (panel) panel.hidden = sid !== id;
+    }
+    if (id === "who") syncWhoState();
+    if (id === "review") renderReview();
+    if (progress) progress.textContent = `Step ${stepIndex + 1} of ${totalSteps}`;
+    if (progressFill) progressFill.style.width = `${((stepIndex + 1) / totalSteps) * 100}%`;
+    setProgressVisible(true);
+    if (backBtn) backBtn.hidden = stepIndex === 0 && !hasCta;
+    const last = stepIndex === ids.length - 1;
+    const autoAdvanceStep = id === "visit" || id === "who";
+    if (nextBtn) nextBtn.hidden = last || autoAdvanceStep;
+    if (submitBtn) submitBtn.hidden = !last;
+    if (focus) {
+      const title = panelFor(id)?.querySelector("[data-bw-title]");
+      if (title instanceof HTMLElement) {
+        title.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function stepErrors(id: StepId): Array<{ field: string; message: string }> {
+    const values = readValues();
+    const now = new Date();
+    const out: Array<{ field: string; message: string }> = [];
+    for (const f of STEP_FIELDS[id] ?? []) {
+      if (f === "patient_name" || f === "patient_relationship") {
+        if (!bookingForOther()) continue;
+      }
+      const message = validateField(f, values, now);
+      if (message !== null) out.push({ field: f, message });
+    }
+    return out;
+  }
+
+  function onNext(): void {
+    const id = currentStep();
+    clearErrors();
+    const errors = stepErrors(id);
+    if (errors.length > 0) {
+      showStepErrors(id, errors);
+      return;
+    }
+    showStep(stepIndex + 1);
+  }
+
+  function onBack(): void {
+    clearErrors();
+    if (stepIndex === 0) {
+      closeWizard();
+      return;
+    }
+    showStep(stepIndex - 1);
+  }
+
+  function scheduleAdvance(): void {
+    // Arrow keys move within a radio group natively; only a real choice advances the step.
+    if (arrowNavigating) return;
+    onNext();
+  }
+
+  function readValues(): Record<string, unknown> {
+    if (!form) return {};
+    const data = new FormData(form);
+    const str = (n: string): string => {
+      const v = data.get(n);
+      return typeof v === "string" ? v : "";
+    };
+    const otherOn = bookingForOther();
+    const howSoon = str("how_soon") === "next_week" ? "next_week" : "this_week";
+    const preferredDate = bookableDateOffset(howSoon === "next_week" ? 7 : 2, new Date());
+    return {
+      name: str("name"),
+      phone: str("phone"),
+      email: str("email"),
+      booking_for_other: data.get("booking_for_other") === "true",
+      patient_name: otherOn ? str("patient_name") : "",
+      patient_relationship: otherOn ? str("patient_relationship") : "",
+      service_key: str("service_key"),
+      preferred_date: preferredDate,
+      time_window: windowsForDate(preferredDate)[0] ?? "weekday_morning",
+      message: str("message"),
+      consent: data.get("consent") !== null,
+    };
+  }
+
+  function renderReview(): void {
+    if (!reviewList) return;
+    reviewList.replaceChildren();
+    const v = readValues();
+    const service = typeof v.service_key === "string" ? findService(v.service_key) : undefined;
+    const forOther = v.booking_for_other === true;
+    const relLabel =
+      typeof v.patient_relationship === "string" && v.patient_relationship in PATIENT_RELATIONSHIP_LABELS
+        ? PATIENT_RELATIONSHIP_LABELS[v.patient_relationship as keyof typeof PATIENT_RELATIONSHIP_LABELS]
+        : null;
+    const rows: Array<{ label: string; value: string; edit: StepId }> = [
+      {
+        label: "Visit",
+        value:
+          service !== undefined
+            ? `${service.label} · ${service.price.kind === "starting_at" ? `From ${service.price.display}` : service.price.display} · ${service.deposit.required ? `Deposit ${service.deposit.display}` : "No deposit"}`
+            : "Not chosen",
+        edit: "visit",
+      },
+      {
+        label: "For",
+        value: forOther
+          ? `${typeof v.patient_name === "string" && v.patient_name.trim() !== "" ? v.patient_name.trim() : "Not named"}${relLabel ? ` (${relLabel})` : ""}`
+          : "Me",
+        edit: "who",
+      },
+      {
+        label: "Contact",
+        value: [v.name, v.phone, v.email].map((s) => (typeof s === "string" ? s.trim() : "")).every((s) => s !== "")
+          ? `${String(v.name).trim()} · ${String(v.phone).trim()} · ${String(v.email).trim()}`
+          : "Incomplete",
+        edit: "contact",
+      },
+    ];
+    for (const row of rows) {
+      const dt = document.createElement("dt");
+      dt.textContent = row.label;
+      const dd = document.createElement("dd");
+      dd.textContent = row.value + " ";
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "bw-link";
+      edit.textContent = "Edit";
+      edit.dataset.bwEdit = row.edit;
+      dd.append(edit);
+      reviewList.append(dt, dd);
+    }
+  }
+
+  function lockForm(): void {
+    if (lock) lock.disabled = true;
+    if (submitBtn) {
+      submitBtn.setAttribute("aria-disabled", "true");
+      submitBtn.setAttribute("aria-busy", "true");
+      submitBtn.textContent = BUSY_LABEL;
+    }
+  }
+
+  function unlockForm(): void {
+    if (lock) lock.disabled = false;
+    if (submitBtn) {
+      submitBtn.removeAttribute("aria-disabled");
+      submitBtn.removeAttribute("aria-busy");
+      submitBtn.textContent = SUBMIT_LABEL;
+    }
+  }
+
+  function phoneLink(): HTMLAnchorElement {
+    const a = document.createElement("a");
+    a.href = PHONE_HREF;
+    a.textContent = PHONE_LABEL;
+    return a;
+  }
+
+  function renderDeclined(): void {
+    clearErrors();
+    showStep(0, false);
+    const box = root?.querySelector("[data-bw-declined]");
+    if (!(box instanceof HTMLElement)) return;
+    const p = document.createElement("p");
+    p.append(DECLINED_COPY, phoneLink(), DECLINED_TAIL);
+    box.append(p);
+    box.hidden = false;
+    box.focus({ preventScroll: true });
+    scrollNear(box);
+  }
+
+  function renderRecoverable(): void {
+    const tpl = root.querySelector<HTMLTemplateElement>("[data-bw-recover]");
+    if (!live || !tpl) return;
+    live.replaceChildren(tpl.content.cloneNode(true));
+    const box = live.querySelector<HTMLElement>(".bw-err");
+    live.querySelector<HTMLButtonElement>(".bw-retry")?.addEventListener("click", () => {
+      void doSubmit();
+    });
+    if (box) scrollNear(box);
+  }
+
+  function renderSuccess(lid: string, deposit: { required: boolean; display: string } | null, calendarUrl: string | null): void {
+    if (!form || !done) return;
+    const ref = done.querySelector("[data-bw-done-ref]");
+    if (ref) ref.textContent = `Reference ${lid}`;
+    const depLine = done.querySelector<HTMLElement>("[data-bw-done-deposit]");
+    if (depLine) {
+      if (deposit !== null && deposit.required) {
+        depLine.textContent = `Deposit due: ${deposit.display}`;
+        depLine.hidden = false;
+      } else {
+        depLine.textContent = "";
+        depLine.hidden = true;
+      }
+    }
+    const calWrap = done.querySelector<HTMLElement>("[data-bw-done-cal]");
+    const callFallback = done.querySelector<HTMLElement>("[data-bw-done-call]");
+    if (calendarUrl !== null) {
+      const frame = done.querySelector<HTMLIFrameElement>("[data-bw-done-frame]");
+      const link = done.querySelector<HTMLAnchorElement>("[data-bw-done-link]");
+      if (frame) frame.src = calendarUrl;
+      if (link) link.href = calendarUrl;
+      if (calWrap) calWrap.hidden = false;
+      if (callFallback) callFallback.hidden = true;
+    } else {
+      if (calWrap) calWrap.hidden = true;
+      if (callFallback) callFallback.hidden = false;
+    }
+    const totalSteps = activeStepIds().length + 1;
+    clearErrors();
+    unlockForm();
+    form.reset();
+    key = null;
+    form.hidden = true;
+    done.hidden = false;
+    if (progress) progress.textContent = `Step ${totalSteps} of ${totalSteps} — Pick your time`;
+    if (progressFill) progressFill.style.width = "100%";
+    setProgressVisible(true);
+    const title = done.querySelector<HTMLElement>("[data-bw-done-title]");
+    if (title) {
+      title.focus({ preventScroll: true });
+      scrollNear(title);
+    }
+  }
+
+  function jumpToField(field: string): void {
+    clearErrors();
+    // A server 422 on patient_* means the Someone else path must be active before its step exists.
+    if ((field === "patient_name" || field === "patient_relationship") && !bookingForOther()) {
+      const someone = root?.querySelector<HTMLInputElement>('input[name="booking_for_other"][value="true"]');
+      if (someone) someone.checked = true;
+      syncWhoState();
+    }
+    const idx = Math.max(
+      0,
+      Math.min(stepForField(field, bookingForOther()) - 1, activeStepIds().length - 1),
+    );
+    showStep(idx, false);
+    const copy = field in FIELD_ERRORS ? FIELD_ERRORS[field as keyof typeof FIELD_ERRORS] : null;
+    if (copy === null) {
+      renderRecoverable();
+      return;
+    }
+    setError(field, copy);
+    focusField(field);
+  }
+
+  async function doSubmit(): Promise<void> {
+    if (!form || inflight) return;
+    if (navigator.onLine === false) {
+      unlockForm();
+      renderRecoverable();
+      return;
+    }
+    const now = new Date();
+    const values = readValues();
+    const errors = validateAll(values, now);
+    if (errors.length > 0) {
+      clearErrors();
+      const mine = new Set<string>([...(STEP_FIELDS[currentStep()] ?? [])]);
+      const current = errors.filter((e) => mine.has(e.field));
+      if (current.length > 0) {
+        showStepErrors(currentStep(), current);
+      } else {
+        const first = errors[0];
+        if (first) jumpToField(first.field);
+      }
+      return;
+    }
+    clearErrors();
+    key ??= crypto.randomUUID();
+    const activeKey = key;
+    const attr = readAttribution(sessionStorage);
+    const trimmed = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+    const payload: Record<string, unknown> = {
+      name: trimmed(values.name),
+      phone: trimmed(values.phone),
+      email: trimmed(values.email),
+      booking_for_other: values.booking_for_other === true,
+      service_key: values.service_key,
+      preferred_date: values.preferred_date,
+      time_window: values.time_window,
+      message: trimmed(values.message),
+      consent: true,
+      company: trimmed(new FormData(form).get("company")),
+      utm_source: attr.utm_source,
+      utm_medium: attr.utm_medium,
+      utm_campaign: attr.utm_campaign,
+      utm_content: attr.utm_content,
+      utm_term: attr.utm_term,
+      ref: attr.ref,
+      landing_url: attr.landing_url,
+    };
+    if (values.booking_for_other === true) {
+      payload.patient_name = trimmed(values.patient_name);
+      payload.patient_relationship = trimmed(values.patient_relationship);
+    }
+    lockForm();
+    const ctrl = (inflight = new AbortController());
+    const timer = window.setTimeout(() => ctrl.abort(), CLIENT_TIMEOUT_MS);
+    try {
+      const res = await fetch("/api/intake", {
+        method: "POST",
+        headers: { "content-type": "application/json", "Idempotency-Key": activeKey },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal,
+      });
+      const body: unknown = await res.json().catch(() => null);
+      if (ctrl !== inflight) return;
+      const state = classify(res.status, body);
+      if (state.kind === "success") {
+        renderSuccess(state.lid, state.deposit, state.calendarUrl);
+      } else if (state.kind === "invalid") {
+        unlockForm();
+        jumpToField(state.field);
+      } else if (state.kind === "declined") {
+        unlockForm();
+        renderDeclined();
+      } else {
+        unlockForm();
+        renderRecoverable();
+      }
+    } catch {
+      if (ctrl === inflight) {
+        unlockForm();
+        renderRecoverable();
+      }
+    } finally {
+      window.clearTimeout(timer);
+      if (ctrl === inflight) inflight = null;
+    }
+  }
+
+  if (!form) return;
+  try {
+    captureAttribution(location.href, sessionStorage);
+  } catch {
+    // Storage unavailable (private mode): attribution stays null, form still works.
+  }
+
+  const updateCount = (): void => {
+    if (!messageInput) return;
+    const target = root.querySelector(`#${CSS.escape(messageInput.id.replace(/-message$/, "-count"))}`);
+    if (!target) return;
+    const remaining = Math.max(0, MESSAGE_LIMIT - messageInput.value.length);
+    target.textContent = `${remaining.toLocaleString("en-US")} characters remaining`;
+  };
+  messageInput?.addEventListener("input", updateCount);
+  updateCount();
+
+  root.addEventListener("change", (e) => {
+    key = null;
+    const target = e.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    if (target.name === "booking_for_other") {
+      touched.add("booking_for_other");
+      syncWhoState();
+      clearSummaries();
+      // Arrow-key choice changes the branch without advancing; keep the counter and bar honest.
+      showStep(stepIndex, false);
+      scheduleAdvance();
+      return;
+    }
+    if (target.name === "service_key") {
+      touched.add("service_key");
+      setError("service_key", validateField("service_key", readValues(), new Date()));
+      scheduleAdvance();
+      return;
+    }
+    if (target.name === "patient_relationship") {
+      touched.add("patient_relationship");
+      scheduleAdvance();
+      return;
+    }
+    if (target.name === "patient_name") return;
+    if (target.name === "how_soon") {
+      setError("preferred_date", null);
+    }
+  });
+
+  root.addEventListener("click", (e) => {
+    const edit = (e.target as HTMLElement).closest<HTMLElement>("[data-bw-edit]");
+    if (edit?.dataset.bwEdit) {
+      e.preventDefault();
+      const id = edit.dataset.bwEdit as StepId;
+      clearErrors();
+      showStep(activeStepIds().indexOf(id));
+      return;
+    }
+    const clear = (e.target as HTMLElement).closest<HTMLElement>("[data-bw-rel-clear]");
+    if (clear) {
+      e.preventDefault();
+      const checked = root.querySelector<HTMLInputElement>('input[name="patient_relationship"]:checked');
+      if (checked) checked.checked = false;
+      key = null;
+      setError("patient_relationship", null);
+    }
+  });
+
+  if (ctaOpen) {
+    ctaOpen.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      openWizard();
+    });
+  }
+
+  window.addEventListener("aod:book-open", () => {
+    openWizard();
+  });
+
+  if (window.location.hash === "#book-start") openWizard();
+
+  backBtn?.addEventListener("click", onBack);
+  nextBtn?.addEventListener("click", onNext);
+
+  form.addEventListener("input", (e) => {
+    key = null;
+    const target = e.target;
+    if (!(target instanceof HTMLElement)) return;
+    const field = target.getAttribute("data-validate");
+    if (!field) return;
+    if (!touched.has(field)) return;
+    const err = errEl(field);
+    if (err === null || err.hidden) return;
+    setError(field, validateField(field, readValues(), new Date()));
+    if (field === "message") updateCount();
+  });
+
+  form.addEventListener(
+    "blur",
+    (e) => {
+      const target = e.target;
+      if (!(target instanceof HTMLElement)) return;
+      const field = target.getAttribute("data-validate");
+      if (!field) return;
+      // Single-choice steps auto-advance; skip blur validation for radios.
+      if (target instanceof HTMLInputElement && target.type === "radio") return;
+      touched.add(field);
+      setError(field, validateField(field, readValues(), new Date()));
+    },
+    true,
+  );
+
+  form.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      arrowNavigating = false;
+    }
+  });
+
+  form.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      const target = e.target;
+      if (!(target instanceof HTMLInputElement) || target.type !== "radio") return;
+      // Let the radio group move natively; never auto-advance on arrow keys.
+      arrowNavigating = true;
+      e.stopPropagation();
+      return;
+    }
+    if (e.key === " " || e.key === "Enter") {
+      const target = e.target;
+      if (target instanceof HTMLInputElement && target.type === "radio") {
+        // Space/Enter checks the card; advance like a tap.
+        window.setTimeout(() => {
+          target.checked = true;
+          target.dispatchEvent(new Event("change", { bubbles: true }));
+        }, 0);
+        return;
+      }
+    }
+    if (e.key !== "Enter") return;
+    const target = e.target;
+    if (target instanceof HTMLTextAreaElement) return;
+    if (!(target instanceof HTMLInputElement) || target.type === "radio") return;
+    if (stepIndex === activeStepIds().length - 1) return;
+    e.preventDefault();
+    onNext();
+  });
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    void doSubmit();
+  });
+  syncWhoState();
+  showStep(0, false);
+}
+</script>
+
+<style>
+  .bw {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    width: min(100%, 56rem);
+    min-width: 0;
+    margin-inline: auto;
+    text-align: left;
+  }
+  .bw [hidden] {
+    display: none !important;
+  }
+  .bw-cta {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-md);
+    width: 100%;
+    padding-block: var(--space-xl);
+    text-align: center;
+  }
+  .bw-stage {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow-anchor: none;
+  }
+  .bw-stage[hidden] {
+    display: none;
+  }
+  .bw-progress {
+    margin-bottom: var(--space-md);
+  }
+  .bw-form {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .bw-site {
+    margin: 0;
+    color: var(--color-accent-sage);
+    font-size: 13px;
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .bw-cta-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    font-size: clamp(42px, 5.2vw, 72px);
+    line-height: 1.04;
+    letter-spacing: -0.025em;
+    max-width: 18ch;
+  }
+  .bw-cta-line {
+    margin: 0;
+    font-size: clamp(18px, 1.5vw, 22px);
+    line-height: 1.5;
+    max-width: 44ch;
+    opacity: 0.82;
+  }
+  .bw-cta-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-md);
+    width: 100%;
+    max-width: 36rem;
+    margin-top: var(--space-md);
+  }
+  .bw-cta-primary,
+  .bw-cta-phone {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 3.5rem;
+    padding: 14px clamp(28px, 3vw, 40px);
+    border-radius: var(--radius-pill);
+    font: 600 17px var(--font-body);
+    line-height: 1.2;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .bw-cta-primary {
+    background: var(--color-cta-orange);
+    color: #ffffff;
+    transition:
+      background 180ms var(--ease-out),
+      transform 140ms var(--ease-out);
+  }
+  .bw-cta-primary:hover {
+    background: var(--color-cta-orange-hover);
+    transform: translateY(-1px);
+  }
+  .bw-cta-primary:active {
+    transform: scale(0.97);
+  }
+  .bw-cta-phone {
+    border: 1px solid color-mix(in oklab, var(--color-text-on-dark) 42%, transparent);
+    color: inherit;
+  }
+  .bw-cta-phone:hover {
+    border-color: var(--color-text-on-dark);
+  }
+  .bw-cta-primary:focus-visible,
+  .bw-cta-phone:focus-visible {
+    outline: 2px solid var(--color-accent-sage);
+    outline-offset: 3px;
+  }
+  .bw-call {
+    margin: var(--space-xs) 0 0;
+    font-size: 13px;
+    text-align: center;
+    opacity: 0.8;
+  }
+  .bw-call a {
+    color: inherit;
+  }
+  @media (max-width: 480px) {
+    .bw-cta-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+  .bw-progress-text {
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0.9;
+  }
+  .bw-progress-bar {
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-raised);
+    opacity: 0.9;
+  }
+  .bw-progress-bar span {
+    display: block;
+    height: 100%;
+    width: 20%;
+    border-radius: inherit;
+    background: var(--color-accent-sage);
+  }
+  .bw-lock {
+    flex: 1;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+  .bw-step {
+    border: 0;
+    margin: 0 -4px;
+    padding: 0 4px 4px;
+    min-width: 0;
+    height: 460px;
+    overflow-y: auto;
+  }
+  .bw-step[data-bw-step="review"]:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+  }
+  .bw-field-notes {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .bw-field-notes textarea {
+    flex: 1;
+    min-height: 6.5rem;
+  }
+  @media (max-width: 767px) {
+    .bw-step {
+      height: 400px;
+    }
+  }
+  .bw-step:not([hidden]) {
+    animation: bwStepIn 260ms var(--ease-out) both;
+  }
+  @keyframes bwStepIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .bw-step > legend {
+    font-family: var(--font-display);
+    font-weight: var(--font-weight-medium);
+    font-size: clamp(20px, 2vw, 26px);
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    padding: 0;
+    margin-bottom: var(--space-xs);
+  }
+  .bw-step > legend:focus-visible {
+    outline: 2px solid var(--color-accent-sage);
+    outline-offset: 3px;
+  }
+  .bw-cards {
+    display: grid;
+    gap: 8px;
+  }
+  .bw-cards-small {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bw-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    background: var(--color-surface-raised);
+    color: var(--color-ink);
+    border: 2px solid transparent;
+    border-radius: 12px;
+    padding: 10px 14px;
+    min-height: 2.5rem;
+    box-sizing: border-box;
+    cursor: pointer;
+    transition:
+      background 160ms var(--ease-out),
+      color 160ms var(--ease-out),
+      border-color 160ms var(--ease-out),
+      transform 220ms var(--ease-out);
+  }
+  .bw-card:hover {
+    border-color: var(--color-cta-orange);
+  }
+  .bw-card:active {
+    transform: scale(0.985);
+    transition: transform 80ms ease-out;
+  }
+  .bw-card:has(input:checked) {
+    background: var(--color-cta-orange);
+    color: #ffffff;
+    border-color: var(--color-cta-orange);
+  }
+  .bw-card:has(input:checked) .bw-card-meta {
+    color: rgba(255, 255, 255, 0.88);
+    opacity: 1;
+  }
+  .bw-card:has(input:focus-visible) {
+    outline: 2px solid var(--color-accent-sage);
+    outline-offset: 3px;
+  }
+  .bw-card.is-disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .bw-radio {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .bw-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .bw-card-title {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .bw-card-meta {
+    font-size: clamp(12px, 1.3vw, 13px);
+    color: var(--color-text-muted);
+  }
+  .bw-check {
+    margin-left: auto;
+    flex-shrink: 0;
+    display: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-pine);
+    color: var(--color-surface-raised);
+    font-size: 14px;
+    font-weight: 700;
+    align-items: center;
+    justify-content: center;
+  }
+  .bw-card:has(input:checked) .bw-check {
+    display: inline-flex;
+  }
+  .bw-rel {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .bw-rel > legend {
+    font-size: clamp(13px, 1.5vw, 15px);
+    font-weight: 600;
+    padding: 0;
+    margin-bottom: var(--space-2xs);
+  }
+  .bw-opt {
+    font-weight: 400;
+    opacity: 0.75;
+  }
+  .bw-rel-clear {
+    margin-top: var(--space-2xs);
+  }
+  .bw-link {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: 500 14px var(--font-body);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .field + .field {
+    margin-top: var(--space-xs);
+  }
+  .field label {
+    font-size: clamp(12px, 1.3vw, 13px);
+    font-weight: 500;
+  }
+  .field input,
+  .field textarea {
+    font: 400 16px var(--font-body);
+    background: var(--color-surface-raised);
+    color: var(--color-ink);
+    border: 1px solid transparent;
+    border-radius: clamp(8px, 1.2vw, 12px);
+    padding: clamp(6px, 1vw, 10px) clamp(10px, 1.5vw, 14px);
+    min-height: 2.75rem;
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .field textarea {
+    resize: vertical;
+    min-height: 3.5rem;
+  }
+  .field input:hover,
+  .field textarea:hover {
+    border-color: var(--color-accent-sage);
+  }
+  .field :focus-visible {
+    outline: 2px solid var(--color-accent-sage);
+    outline-offset: 3px;
+  }
+  .field [aria-invalid="true"] {
+    border-width: 2px;
+    border-color: var(--color-warning);
+  }
+  .field input:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .field.check {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--space-xs);
+    margin-top: clamp(6px, 1.2vw, 12px);
+  }
+  .field.check input {
+    width: 20px;
+    height: 20px;
+    min-height: 0;
+    min-width: 20px;
+    margin-top: 1px;
+    padding: 0;
+    accent-color: var(--color-accent-sage);
+    flex-shrink: 0;
+  }
+  .field.check label a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .bw-hint {
+    margin: 0;
+    font-size: clamp(11px, 1.2vw, 12px);
+    opacity: 0.75;
+  }
+  .bw-how-soon {
+    margin-bottom: var(--space-xs);
+  }
+  .bw-err-text {
+    margin: 0;
+    font-size: clamp(12px, 1.3vw, 13px);
+    font-weight: 600;
+  }
+  .bw-review {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px clamp(10px, 1.6vw, 16px);
+    margin: 0 0 var(--space-xs);
+    background: var(--color-surface-raised);
+    color: var(--color-ink);
+    border-radius: clamp(8px, 1.2vw, 12px);
+    padding: clamp(10px, 1.6vw, 14px);
+  }
+  .bw-review dt {
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0.75;
+  }
+  .bw-review dd {
+    margin: 0;
+    font-size: 15px;
+  }
+  .bw-review .bw-link {
+    color: var(--color-accent-pine);
+    margin-left: 8px;
+  }
+  .bw-nav {
+    display: flex;
+    align-items: center;
+    gap: clamp(8px, 1.6vw, 16px);
+    margin-top: auto;
+    padding-top: var(--space-md);
+    min-height: 3.5rem;
+  }
+  .bw-next,
+  .bw-submit {
+    flex: 1;
+    min-height: 3rem;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-cta-orange);
+    color: #ffffff;
+    font: 600 16px var(--font-body);
+    padding: clamp(8px, 1vw, 12px) clamp(16px, 2vw, 24px);
+    cursor: pointer;
+    transition:
+      background 160ms var(--ease-out),
+      transform 220ms var(--ease-out);
+  }
+  .bw-next:hover,
+  .bw-submit:hover {
+    background: var(--color-cta-orange-hover);
+  }
+  .bw-next:active,
+  .bw-submit:active {
+    transform: scale(0.985);
+    transition: transform 80ms ease-out;
+  }
+  .bw-next:focus-visible,
+  .bw-submit:focus-visible,
+  .bw-back:focus-visible {
+    outline: 2px solid var(--color-accent-sage);
+    outline-offset: 3px;
+  }
+  .bw-submit[aria-disabled="true"] {
+    cursor: wait;
+    opacity: 0.8;
+  }
+  .bw-back {
+    min-height: 3rem;
+    min-width: 112px;
+    border: 1px solid rgba(238, 242, 239, 0.28);
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--color-text-on-dark);
+    font: 600 16px var(--font-body);
+    text-decoration: none;
+    padding: clamp(8px, 1vw, 12px) clamp(20px, 2.2vw, 28px);
+    cursor: pointer;
+    transition:
+      background 160ms var(--ease-out),
+      border-color 160ms var(--ease-out),
+      transform 220ms var(--ease-out);
+  }
+  .bw-back:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(238, 242, 239, 0.55);
+  }
+  .bw-back:active {
+    transform: scale(0.985);
+    transition: transform 80ms ease-out;
+  }
+  .bw-summary-box {
+    border-radius: clamp(8px, 1.2vw, 12px);
+    border-left: 4px solid var(--color-warning);
+    background: var(--color-warning-surface);
+    color: var(--color-warning);
+    padding: clamp(8px, 1.4vw, 12px) clamp(10px, 1.6vw, 14px);
+    margin-bottom: var(--space-2xs);
+  }
+  .bw-summary-box h3 {
+    margin: 0 0 4px;
+    font-size: clamp(14px, 1.6vw, 15px);
+  }
+  .bw-summary-box ul {
+    margin: 0;
+    padding-left: var(--space-md);
+    font-size: clamp(13px, 1.4vw, 14px);
+  }
+  .bw-summary-box a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .hp {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .bw-live {
+    width: 100%;
+  }
+  .bw-live:empty {
+    display: none;
+  }
+  .bw-ok,
+  .bw-declined,
+  .bw-err {
+    margin-top: var(--space-sm);
+    border-radius: clamp(8px, 1.2vw, 12px);
+    padding: clamp(10px, 1.8vw, 16px);
+    text-align: left;
+    font-size: 15px;
+  }
+  .bw-ok p,
+  .bw-declined p,
+  .bw-err p {
+    margin: 0 0 var(--space-xs);
+  }
+  .bw-ok p:last-child,
+  .bw-declined p:last-child,
+  .bw-err p:last-child {
+    margin-bottom: 0;
+  }
+  .bw-declined {
+    background: var(--color-surface-raised);
+    color: var(--color-ink);
+    border: 1px solid var(--color-accent-sage);
+  }
+  .bw-err {
+    background: var(--color-warning-surface);
+    color: var(--color-warning);
+  }
+  .bw-declined a,
+  .bw-err a {
+    color: inherit;
+  }
+  [data-bw-declined]:not([hidden]) {
+    margin-top: clamp(8px, 1.4vw, 12px);
+  }
+  .bw-retry {
+    min-height: 2.75rem;
+    padding: clamp(6px, 1vw, 10px) var(--space-md);
+    border: 0;
+    border-radius: clamp(10px, 1.6vw, 20px);
+    background: var(--color-accent-sage);
+    color: var(--color-accent-pine);
+    font: 600 15px var(--font-body);
+    cursor: pointer;
+  }
+  .bw-done {
+    width: 100%;
+    margin-top: var(--space-sm);
+    text-align: left;
+    background: var(--color-success-surface);
+    color: var(--color-success);
+    border-radius: clamp(8px, 1.2vw, 12px);
+    padding: clamp(10px, 1.8vw, 16px);
+  }
+  .bw-done h1,
+  .bw-done h2,
+  .bw-done h3 {
+    margin: 0 0 var(--space-2xs);
+    font-size: 20px;
+  }
+  /* The success heading takes programmatic focus; brand the ring instead of the UA black box. */
+  .bw-done [data-bw-done-title]:focus {
+    outline: 2px solid var(--color-accent-sage);
+    outline-offset: 3px;
+  }
+  .bw-done p {
+    margin: 0 0 var(--space-2xs);
+    font-size: 15px;
+  }
+  .bw-done-head {
+    margin-bottom: var(--space-xs);
+  }
+  .bw-done-cal {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+  }
+  .bw-done-link-wrap {
+    margin: 0;
+    font-size: 14px;
+  }
+  .bw-done iframe {
+    width: 100%;
+    min-height: 640px;
+    border: 0;
+    border-radius: clamp(8px, 1.2vw, 12px);
+    background: var(--color-surface-raised);
+  }
+  .bw-done a {
+    color: inherit;
+  }
+  @media (max-width: 640px) {
+    .bw-cards-small {
+      grid-template-columns: 1fr;
+    }
+    .bw-done iframe {
+      min-height: 580px;
+    }
+  }
+</style>

@@ -1,0 +1,69 @@
+{
+  "siteUrl": "https://alder-oak-dental.example",
+  "locale": "en-US",
+  "title": "Dentist Downtown Portland | Prices on the Page | Alder & Oak",
+  "description": "Downtown Portland dentist with printed prices and deposits. Cleanings, exams, Invisalign and implants. Book your visit online today.",
+  "primaryKeyword": "dentist downtown portland",
+  "aiCrawlers": "allow",
+  "business": {
+    "schemaType": "Dentist",
+    "name": "Alder & Oak Dental Studio",
+    "telephone": "(503) 555-0194",
+    "address": {
+      "streetAddress": "1214 NW Flanders St",
+      "addressLocality": "Portland",
+      "addressRegion": "OR",
+      "postalCode": "97209",
+      "addressCountry": "US"
+    },
+    "areaServed": [
+      "Portland, OR",
+      "97201",
+      "97204",
+      "97205",
+      "97209",
+      "97210",
+      "97214",
+      "97232"
+    ],
+    "openingHours": [
+      "Mo-Fr 08:00-17:30",
+      "Sa 09:00-13:00"
+    ],
+    "priceRange": "$125-$4800"
+  },
+  "faq": [
+    {
+      "question": "What does a cleaning cost?",
+      "answer": "The 6-month hygiene and exam is $195 with no deposit."
+    },
+    {
+      "question": "What does the first visit cost?",
+      "answer": "The new-patient exam with 3D X-ray is $149, with a $25 deposit due today."
+    },
+    {
+      "question": "How much is Invisalign, and what is due today?",
+      "answer": "Plans start at $4,800. The consult is $0 and the deposit due today is $50."
+    },
+    {
+      "question": "How much is an implant consult, and what is due today?",
+      "answer": "Consults start at $3,400. The consult fee is $95 and the deposit due today is $50."
+    },
+    {
+      "question": "Can I be seen today for pain?",
+      "answer": "The same-day emergency exam is $125 with a $25 deposit due today. Call (503) 555-0194 and we fit you into the next open window."
+    },
+    {
+      "question": "Do you take my insurance?",
+      "answer": "Delta Dental Premier, Cigna DPPO, Aetna Dental PPO, Guardian and MetLife. We do not bill Medicaid / OHP directly."
+    },
+    {
+      "question": "What if I need to reschedule?",
+      "answer": "Twice max, and deposits refund up to 24 hours before the visit. Call (503) 555-0194 to move a slot."
+    },
+    {
+      "question": "Where are you, and when are you open?",
+      "answer": "1214 NW Flanders St, Portland, OR 97209 (Pearl District, Downtown). Mon–Fri 08:00–17:30, Sat 09:00–13:00, Sun closed. Step-free entry + elevator; paid garage at NW 12th + Flanders."
+    }
+  ]
+}

@@ -1,0 +1,181 @@
+---
+import Base from "../layouts/Base.astro";
+import DarkCardShell from "../../components/DarkCardShell.astro";
+---
+
+<Base title="Privacy notice | Alder & Oak Dental Studio">
+  <DarkCardShell labelledBy="legal-heading" align="left">
+    <div class="legal-page-wrap">
+      <p class="legal-site">Pearl District &middot; 1214 NW Flanders St, Portland, OR</p>
+      <h1 id="legal-heading">Privacy notice</h1>
+      <p class="legal-banner" role="note">
+        Portfolio demonstration. Synthetic records only; no protected health information is collected
+        or stored.
+      </p>
+      <p class="legal-updated">Last updated December 5, 2026</p>
+
+      <div class="legal-prose">
+        <p>
+          This notice describes what Alder &amp; Oak Dental Studio (1214 NW Flanders St, Pearl
+          District, Portland, OR, (503)&nbsp;555-0194) does with the information you enter on this
+          site.
+        </p>
+
+        <h2>What the booking form collects</h2>
+        <ul>
+          <li>Your name, phone number, and email address.</li>
+          <li>
+            Your visit type, preferred date, and preferred time window, plus an optional message for
+            the front desk.
+          </li>
+          <li>
+            Attribution details captured when you first land on the site: advertising parameters
+            (utm_source, utm_medium, utm_campaign, utm_content, utm_term), the referral lead ID from
+            a <code>?ref=</code> link, and the landing page URL.
+          </li>
+        </ul>
+        <p>
+          Please leave detailed medical history out of the message field; the form asks for
+          scheduling context only.
+        </p>
+
+        <h2>Why we collect it</h2>
+        <p>
+          To confirm your requested visit, to reply by email or text about that visit, to hold the
+          deposit that applies to your treatment, and to know which page or referral brought you to
+          us. We do not sell this information.
+        </p>
+
+        <h2>Who processes it</h2>
+        <p>
+          A booking request is passed to an automation platform that notifies the front desk and
+          sends follow-up email, and to a customer relationship management system that stores the
+          appointment record. Both process the request only to deliver the service described here.
+        </p>
+
+        <h2>Consent record</h2>
+        <p>
+          When you tick the consent box, the request stores the consent text version as{" "}
+          <code>consent_version</code> = &quot;v1-2026-12&quot; together with a timestamp
+          (<code>consent_at</code>) for that submission. That pair is the evidence of what you agreed
+          to and when.
+        </p>
+
+        <h2>How long we keep it</h2>
+        <p>
+          A booking request and its consent record are kept until the visit is complete and any
+          follow-up is done, and no longer than 24 months. You can ask us to delete a request sooner.
+        </p>
+
+        <h2>How to opt out</h2>
+        <ul>
+          <li>Reply STOP to any text message from us.</li>
+          <li>Use the unsubscribe link included in every marketing email.</li>
+          <li>
+            Call <a href="tel:+15035550194">(503)&nbsp;555-0194</a> and ask the front desk to stop
+            updates.
+          </li>
+        </ul>
+        <p>
+          Opting out ends marketing and reminder messages. It does not cancel a visit you have
+          already booked; call the clinic for that.
+        </p>
+
+        <h2>Contact</h2>
+        <p>
+          Questions about this notice: call <a href="tel:+15035550194">(503)&nbsp;555-0194</a> or
+          write to Alder &amp; Oak Dental Studio, 1214 NW Flanders St, Portland, OR 97209. See also
+          our <a href="/terms">Terms</a> and <a href="/sms-terms">SMS Terms</a>.
+        </p>
+      </div>
+
+      <p class="legal-back">
+        <a href="/book">Request a visit</a> &middot;{" "}
+        <a href="tel:+15035550194">(503)&nbsp;555-0194</a>
+      </p>
+    </div>
+  </DarkCardShell>
+</Base>
+
+<style>
+  .legal-page-wrap {
+    max-width: 72ch;
+  }
+  .legal-site {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  h1 {
+    margin: 0 0 var(--space-md);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    letter-spacing: -0.02em;
+    font-size: clamp(34px, 3.8vw, 50px);
+    line-height: 1.06;
+  }
+  .legal-banner {
+    margin: 0 0 var(--space-sm);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(238, 242, 239, 0.14);
+    color: rgba(238, 242, 239, 0.9);
+    border-radius: 12px;
+    padding: var(--space-sm) var(--space-md);
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+  .legal-updated {
+    margin: 0 0 var(--space-xl);
+    font-size: 14px;
+    color: rgba(238, 242, 239, 0.68);
+  }
+  .legal-prose {
+    font-size: var(--type-body);
+    line-height: 1.65;
+    color: rgba(238, 242, 239, 0.88);
+  }
+  .legal-prose h2 {
+    margin: var(--space-xl) 0 var(--space-xs);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    font-size: 24px;
+    line-height: 1.2;
+    color: var(--color-text-on-dark);
+  }
+  .legal-prose p {
+    margin: 0 0 var(--space-md);
+  }
+  .legal-prose ul {
+    margin: 0 0 var(--space-md);
+    padding-left: 1.2em;
+  }
+  .legal-prose li {
+    margin: 0 0 var(--space-2xs);
+  }
+  .legal-prose code {
+    font-family: ui-monospace, "SFMono-Regular", "Consolas", monospace;
+    font-size: 0.9em;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--color-text-on-dark);
+    border-radius: 6px;
+    padding: 2px 6px;
+  }
+  .legal-prose a,
+  .legal-back a {
+    color: var(--color-text-on-dark);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .legal-prose a:hover,
+  .legal-back a:hover {
+    color: var(--color-cta-orange);
+  }
+  .legal-back {
+    margin: var(--space-xl) 0 0;
+    font-size: var(--type-meta);
+    color: rgba(238, 242, 239, 0.78);
+  }
+</style>

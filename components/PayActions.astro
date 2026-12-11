@@ -1,0 +1,312 @@
+---
+// Deposit actions for /pay. Rendered only when the link names a valid lead and visit and carries a
+// well-shaped exp/sig (the server verifies the signature). The paid button appears only when the sheet
+// requires a deposit, while a billing question stays available. All state (idle, submitting, invalid,
+// recoverable, success) and the Idempotency-Key rule live in lib/payClient.ts; this file only binds DOM.
+interface Props {
+  lid: string;
+  serviceKey: string;
+  exp: string;
+  sig: string;
+  depositDue: boolean;
+}
+
+const { lid, serviceKey, exp, sig, depositDue } = Astro.props;
+---
+
+<div
+  class="pay-actions"
+  data-pay
+  data-lid={lid}
+  data-service={serviceKey}
+  data-exp={exp}
+  data-sig={sig}
+>
+  <div class="pay-buttons">
+    {
+      depositDue && (
+        <button type="button" class="pay-btn pay-btn--primary" data-pay-paid>
+          Simulate Deposit Paid
+        </button>
+      )
+    }
+    <button
+      type="button"
+      class="pay-btn pay-btn--quiet"
+      data-pay-dispute
+      aria-expanded="false"
+      aria-controls="pay-dispute-panel"
+    >
+      Flag Billing Question / Dispute
+    </button>
+  </div>
+
+  <div class="pay-note" id="pay-dispute-panel" data-pay-panel hidden>
+    <label for="pay-note-input">
+      What should the front desk look at? <span class="pay-opt">(optional)</span>
+    </label>
+    <textarea id="pay-note-input" rows="3" maxlength="500" data-pay-note></textarea>
+    <p class="pay-count" data-pay-count>500 characters remaining</p>
+    <button type="button" class="pay-btn pay-btn--primary" data-pay-confirm>
+      Send billing question
+    </button>
+  </div>
+
+  <p class="pay-status" role="status" aria-live="polite" tabindex="-1" data-pay-status></p>
+
+  <div class="pay-error" role="alert" data-pay-error hidden></div>
+
+  <p class="pay-fallback" data-pay-fallback hidden>
+    We couldn&rsquo;t send that just now. Nothing was lost. Call
+    <a href="tel:+15035550194">(503) 555-0194</a> or
+    <button type="button" class="pay-retry" data-pay-retry>Try again</button>.
+  </p>
+</div>
+
+<script>
+  import {
+    createPayState,
+    editNote,
+    respond,
+    retry,
+    selectAction,
+    submit,
+    type PayState,
+  } from "../lib/payClient";
+  import { formatCents } from "../lib/money";
+
+  const NOTE_LIMIT = 500;
+  const CLIENT_TIMEOUT_MS = 20000;
+  const PAID_LABEL = "Simulate Deposit Paid";
+  const CONFIRM_LABEL = "Send billing question";
+  const BUSY_LABEL = "Sending…";
+
+  const FIELD_COPY: Record<string, string> = {
+    lid: "This payment link is incomplete. Call (503) 555-0194 and the front desk will help.",
+    service_key: "That visit doesn't take a deposit online. Call (503) 555-0194 and the front desk will help.",
+    action: "We couldn't read that request. Refresh the page and try again.",
+    note: "Keep the billing note to 500 characters or fewer.",
+    sig: "This payment link is incomplete or expired. Call (503) 555-0194.",
+  };
+
+  const mintKey = (): string => crypto.randomUUID();
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-pay]")) initPay(root);
+
+  function initPay(root: HTMLElement): void {
+    const { lid = "", service = "", exp = "", sig = "" } = root.dataset;
+    if (lid === "" || service === "" || exp === "" || sig === "") return;
+
+    // Required nodes are part of this component's markup; a missing one is a build-time mistake.
+    function must<T extends Element>(selector: string): T {
+      const node = root.querySelector<T>(selector);
+      if (node === null) throw new Error(`pay action markup is missing ${selector}`);
+      return node;
+    }
+
+    const paidBtn = root.querySelector<HTMLButtonElement>("[data-pay-paid]");
+    const disputeBtn = must<HTMLButtonElement>("[data-pay-dispute]");
+    const panel = must<HTMLElement>("[data-pay-panel]");
+    const confirmBtn = must<HTMLButtonElement>("[data-pay-confirm]");
+    const note = must<HTMLTextAreaElement>("[data-pay-note]");
+    const counter = must<HTMLElement>("[data-pay-count]");
+    const status = must<HTMLElement>("[data-pay-status]");
+    const error = must<HTMLElement>("[data-pay-error]");
+    const fallback = must<HTMLElement>("[data-pay-fallback]");
+    const retryBtn = must<HTMLButtonElement>("[data-pay-retry]");
+    const buttons = [paidBtn, disputeBtn, confirmBtn].filter((b): b is HTMLButtonElement => b !== null);
+
+    let state: PayState = createPayState({ lid, service_key: service, exp, sig });
+
+    function render(previous: PayState["ui"]["kind"]): void {
+      const ui = state.ui;
+      const busy = ui.kind === "submitting";
+      for (const btn of buttons) {
+        for (const attr of ["aria-busy", "aria-disabled"]) {
+          if (busy) btn.setAttribute(attr, "true");
+          else btn.removeAttribute(attr);
+        }
+        btn.disabled = ui.kind === "success";
+      }
+      if (paidBtn) paidBtn.textContent = busy && ui.action === "paid" ? BUSY_LABEL : PAID_LABEL;
+      confirmBtn.textContent = busy && ui.action === "dispute" ? BUSY_LABEL : CONFIRM_LABEL;
+
+      error.hidden = ui.kind !== "invalid";
+      error.textContent = ui.kind === "invalid" ? (FIELD_COPY[ui.field] ?? FIELD_COPY.action!) : "";
+      fallback.hidden = ui.kind !== "recoverable";
+
+      if (ui.kind === "success" && previous !== "success") {
+        panel.hidden = true;
+        disputeBtn.setAttribute("aria-expanded", "false");
+        status.textContent =
+          ui.action === "paid"
+            ? `Deposit recorded: ${formatCents(ui.amountCents)} (demo, no card charged)`
+            : "Billing question sent. The front desk will call you.";
+        status.focus();
+      }
+    }
+
+    function apply(next: PayState): void {
+      if (next === state) return;
+      const previous = state;
+      state = next;
+      render(previous.ui.kind);
+      if (next.request !== null && next.request !== previous.request) void send(next);
+    }
+
+    async function send(sent: PayState): Promise<void> {
+      const id = sent.request!;
+      const ctrl = new AbortController();
+      const timer = window.setTimeout(() => ctrl.abort(), CLIENT_TIMEOUT_MS);
+      try {
+        const res = await fetch("/api/pay", {
+          method: "POST",
+          headers: { "content-type": "application/json", "Idempotency-Key": sent.key! },
+          body: JSON.stringify(sent.payload),
+          signal: ctrl.signal,
+        });
+        const body: unknown = await res.json().catch(() => null);
+        apply(respond(state, id, res.status, body));
+      } catch {
+        apply(respond(state, id, 0, null));
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+
+    paidBtn?.addEventListener("click", () => apply(submit(selectAction(state, "paid"), mintKey)));
+    disputeBtn.addEventListener("click", () => {
+      const open = panel.hidden;
+      panel.hidden = !open;
+      disputeBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) note.focus();
+    });
+    confirmBtn.addEventListener("click", () => apply(submit(selectAction(state, "dispute"), mintKey)));
+    retryBtn.addEventListener("click", () => apply(retry(state, mintKey)));
+
+    const updateCount = (): void => {
+      const remaining = Math.max(0, NOTE_LIMIT - note.value.length);
+      counter.textContent = `${remaining.toLocaleString("en-US")} characters remaining`;
+    };
+    note.addEventListener("input", () => {
+      apply(editNote(state, note.value));
+      updateCount();
+    });
+    updateCount();
+  }
+</script>
+
+<style>
+  .pay-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+    max-width: 560px;
+  }
+  .pay-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+  }
+  .pay-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 0 var(--space-lg);
+    border-radius: var(--radius-pill);
+    border: 1px solid transparent;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .pay-btn--primary {
+    background: var(--color-brand-primary);
+    color: var(--color-text-on-dark);
+  }
+  .pay-btn--quiet {
+    background: transparent;
+    border-color: var(--color-field-border);
+    color: var(--color-ink);
+  }
+  .pay-btn[aria-disabled="true"],
+  .pay-btn:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+  .pay-note {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-media);
+    padding: var(--space-md) var(--space-lg);
+  }
+  .pay-note label {
+    font-size: 15px;
+    font-weight: 500;
+  }
+  .pay-opt {
+    color: var(--color-text-muted);
+    font-weight: 400;
+  }
+  .pay-note textarea {
+    width: 100%;
+    font: inherit;
+    font-size: 16px;
+    color: var(--color-ink);
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-field-border);
+    border-radius: var(--space-sm);
+    padding: var(--space-sm);
+    resize: vertical;
+  }
+  .pay-count {
+    margin: 0;
+    font-size: 13px;
+    color: var(--color-text-muted);
+  }
+  .pay-status {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--color-success);
+    outline: none;
+  }
+  .pay-status:empty {
+    display: none;
+  }
+  .pay-error {
+    margin: 0;
+    background: var(--color-warning-surface);
+    color: var(--color-warning);
+    border-radius: var(--radius-media);
+    padding: var(--space-sm) var(--space-md);
+    font-size: 15px;
+  }
+  .pay-fallback {
+    margin: 0;
+    background: var(--color-warning-surface);
+    color: var(--color-warning);
+    border-radius: var(--radius-media);
+    padding: var(--space-sm) var(--space-md);
+    font-size: 15px;
+  }
+  .pay-fallback a {
+    color: inherit;
+    font-weight: 600;
+  }
+  .pay-retry {
+    display: inline;
+    border: 0;
+    padding: 0;
+    background: none;
+    font: inherit;
+    font-weight: 600;
+    color: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+</style>

@@ -1,0 +1,174 @@
+---
+import Base from "../layouts/Base.astro";
+import DarkCardShell from "../../components/DarkCardShell.astro";
+---
+
+<Base title="SMS terms | Alder & Oak Dental Studio">
+  <DarkCardShell labelledBy="legal-heading" align="left">
+    <div class="legal-page-wrap">
+      <p class="legal-site">Pearl District &middot; 1214 NW Flanders St, Portland, OR</p>
+      <h1 id="legal-heading">SMS terms</h1>
+      <p class="legal-banner" role="note">
+        Portfolio demonstration. Synthetic records only; no protected health information is collected
+        or stored.
+      </p>
+      <p class="legal-updated">Last updated December 5, 2026</p>
+
+      <div class="legal-prose">
+        <p>
+          These terms apply to text messages from Alder &amp; Oak Dental Studio at 1214 NW Flanders
+          St, Pearl District, Portland, OR. The program is called{" "}
+          <strong>Alder &amp; Oak Dental Studio appointment messages</strong>.
+        </p>
+
+        <h2>The consent you agree to</h2>
+        <p>
+          The booking form shows this checkbox wording, quoted exactly as it appears on the form:
+        </p>
+        <blockquote class="consent-quote">
+          <p>
+            &ldquo;I agree to receive email and SMS updates from Alder &amp; Oak Dental Studio about my
+            visit. View <a href="/privacy">Privacy</a>, <a href="/terms">Terms</a> &amp;{" "}
+            <a href="/sms-terms">SMS Terms</a>. Reply STOP to opt out.&rdquo;
+          </p>
+        </blockquote>
+        <p>
+          The request stores this consent text version as <code>consent_version</code> =
+          &quot;v1-2026-12&quot; with a timestamp, so the version you agreed to is kept with the
+          submission.
+        </p>
+
+        <h2>What we send</h2>
+        <ul>
+          <li>Appointment reminders for a visit you have booked.</li>
+          <li>Deposit and booking follow-ups about that visit.</li>
+        </ul>
+        <p>Message frequency varies.</p>
+
+        <h2>Cost</h2>
+        <p>Message and data rates may apply. Your mobile carrier sets these; the clinic does not.</p>
+
+        <h2>Opting out and help</h2>
+        <ul>
+          <li>Reply STOP to opt out of text messages at any time.</li>
+          <li>Reply HELP for help.</li>
+          <li>
+            Every marketing email includes an unsubscribe link. You can also call the front desk at{" "}
+            <a href="tel:+15035550194">(503)&nbsp;555-0194</a>.
+          </li>
+        </ul>
+        <p>
+          Consent to messages is not a condition of purchase: you can book and pay for a visit
+          without agreeing to receive updates. Opting out of messages does not cancel the visit
+          itself.
+        </p>
+
+        <h2>Privacy</h2>
+        <p>
+          What the form collects and how it is handled is described in the{" "}
+          <a href="/privacy">privacy notice</a>. General site terms are in the{" "}
+          <a href="/terms">terms of use</a>.
+        </p>
+      </div>
+
+      <p class="legal-back">
+        <a href="/book">Request a visit</a> &middot;{" "}
+        <a href="tel:+15035550194">(503)&nbsp;555-0194</a>
+      </p>
+    </div>
+  </DarkCardShell>
+</Base>
+
+<style>
+  .legal-page-wrap {
+    max-width: 72ch;
+  }
+  .legal-site {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  h1 {
+    margin: 0 0 var(--space-md);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    letter-spacing: -0.02em;
+    font-size: clamp(34px, 3.8vw, 50px);
+    line-height: 1.06;
+  }
+  .legal-banner {
+    margin: 0 0 var(--space-sm);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(238, 242, 239, 0.14);
+    color: rgba(238, 242, 239, 0.9);
+    border-radius: 12px;
+    padding: var(--space-sm) var(--space-md);
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+  .legal-updated {
+    margin: 0 0 var(--space-xl);
+    font-size: 14px;
+    color: rgba(238, 242, 239, 0.68);
+  }
+  .legal-prose {
+    font-size: var(--type-body);
+    line-height: 1.65;
+    color: rgba(238, 242, 239, 0.88);
+  }
+  .legal-prose h2 {
+    margin: var(--space-xl) 0 var(--space-xs);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    font-size: 24px;
+    line-height: 1.2;
+    color: var(--color-text-on-dark);
+  }
+  .legal-prose p {
+    margin: 0 0 var(--space-md);
+  }
+  .legal-prose ul {
+    margin: 0 0 var(--space-md);
+    padding-left: 1.2em;
+  }
+  .legal-prose li {
+    margin: 0 0 var(--space-2xs);
+  }
+  .legal-prose code {
+    font-family: ui-monospace, "SFMono-Regular", "Consolas", monospace;
+    font-size: 0.9em;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--color-text-on-dark);
+    border-radius: 6px;
+    padding: 2px 6px;
+  }
+  .legal-prose a,
+  .legal-back a {
+    color: var(--color-text-on-dark);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .legal-prose a:hover,
+  .legal-back a:hover {
+    color: var(--color-cta-orange);
+  }
+  .consent-quote {
+    margin: var(--space-md) 0;
+    padding: var(--space-sm) var(--space-md);
+    border-left: 3px solid var(--color-cta-orange);
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 0 12px 12px 0;
+    color: var(--color-text-on-dark);
+  }
+  .consent-quote p {
+    margin: 0;
+  }
+  .legal-back {
+    margin: var(--space-xl) 0 0;
+    font-size: var(--type-meta);
+    color: rgba(238, 242, 239, 0.78);
+  }
+</style>

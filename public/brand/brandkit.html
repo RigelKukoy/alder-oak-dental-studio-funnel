@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Alder &amp; Oak Dental Studio — Brand Kit</title>
+<style>
+  @font-face { font-family: 'Erode'; src: url('../fonts/erode-500-normal-135cdf55.woff2') format('woff2'); font-weight: 500; font-style: normal; }
+  @font-face { font-family: 'Erode'; src: url('../fonts/erode-600-normal-9b1cad95.woff2') format('woff2'); font-weight: 600; font-style: normal; }
+  @font-face { font-family: 'Satoshi'; src: url('../fonts/satoshi-400-normal-21633c7c.woff2') format('woff2'); font-weight: 400; font-style: normal; }
+  @font-face { font-family: 'Satoshi'; src: url('../fonts/satoshi-500-normal-7f6de341.woff2') format('woff2'); font-weight: 500; font-style: normal; }
+  @font-face { font-family: 'Satoshi'; src: url('../fonts/satoshi-700-normal-7a67e42d.woff2') format('woff2'); font-weight: 700; font-style: normal; }
+
+  :root {
+    --pine: #20513c;
+    --deep-pine: #16382a;
+    --sage: #a9cbb4;
+    --terracotta: #a3471f;
+    --ink: #151a17;
+    --mist: #eef2ef;
+    --white: #ffffff;
+    --chip: #e1e8e3;
+    --muted: #4c5a52;
+    --dark: #131a15;
+    --hairline: #d2dbd5;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    width: 2400px;
+    height: 1680px;
+    background: #0d120f;
+    color: var(--mist);
+    font-family: 'Satoshi', system-ui, sans-serif;
+    padding: 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0 4px;
+    border-bottom: 1px solid rgba(238, 242, 239, 0.12);
+    padding-bottom: 16px;
+  }
+  header .title {
+    font-family: 'Erode', Georgia, serif;
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    color: var(--mist);
+  }
+  header .meta {
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(238, 242, 239, 0.55);
+  }
+
+  .grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 22px;
+  }
+
+  .panel {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 44px;
+  }
+
+  .tag {
+    position: absolute;
+    top: 18px;
+    left: 22px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    opacity: 0.55;
+  }
+  .tag-right {
+    position: absolute;
+    top: 18px;
+    right: 22px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    opacity: 0.45;
+  }
+
+  /* 01 Primary Lockup */
+  .p1 { background: var(--pine); color: var(--white); }
+  .p1 img { width: 320px; }
+
+  /* 02 Mark Geometry */
+  .p2 { background: var(--mist); color: var(--ink); }
+  .geo-box {
+    position: relative;
+    width: 220px;
+    height: 220px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed rgba(32, 81, 60, 0.35);
+  }
+  .geo-box::before, .geo-box::after {
+    content: '';
+    position: absolute;
+    background: rgba(163, 71, 31, 0.35);
+  }
+  .geo-box::before { width: 100%; height: 1px; top: 50%; left: 0; }
+  .geo-box::after { height: 100%; width: 1px; left: 50%; top: 0; }
+  .geo-box img { width: 132px; position: relative; z-index: 2; }
+
+  /* 03 Color Tokens */
+  .p3 { background: var(--white); color: var(--ink); align-items: stretch; justify-content: flex-end; padding: 56px 28px 28px; }
+  .swatches {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    height: 100%;
+  }
+  .swatch {
+    border-radius: 12px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .swatch b { font-weight: 600; font-size: 13px; }
+  .swatch span { opacity: 0.78; font-family: monospace; font-size: 12px; }
+
+  /* 04 Typography */
+  .p4 { background: var(--mist); color: var(--ink); align-items: flex-start; justify-content: space-between; padding: 58px 36px 32px; }
+  .type-display {
+    font-family: 'Erode', Georgia, serif;
+    font-size: 56px;
+    font-weight: 500;
+    line-height: 1.02;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+  .type-display em { color: var(--terracotta); font-style: normal; }
+  .type-body {
+    font-size: 16px;
+    line-height: 1.55;
+    color: var(--muted);
+    max-width: 520px;
+  }
+  .type-meta {
+    display: flex;
+    gap: 24px;
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--pine);
+    border-top: 1px solid var(--hairline);
+    padding-top: 14px;
+    width: 100%;
+  }
+
+  /* 05 Digital Interface */
+  .p5 { background: #19221d; color: var(--ink); padding: 52px 32px 28px; }
+  .browser {
+    width: 100%;
+    height: 100%;
+    background: var(--mist);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .browser-bar {
+    height: 30px;
+    background: var(--white);
+    border-bottom: 1px solid var(--hairline);
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    gap: 6px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 99px; background: var(--hairline); }
+  .browser-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 24px;
+  }
+  .browser-nav img { height: 22px; }
+  .pill {
+    background: var(--pine);
+    color: var(--white);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 8px 18px;
+    border-radius: 999px;
+  }
+  .browser-hero {
+    padding: 18px 24px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .browser-hero h2 {
+    font-family: 'Erode', Georgia, serif;
+    font-size: 36px;
+    font-weight: 500;
+    line-height: 1.06;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+  .browser-hero p { font-size: 14px; color: var(--muted); }
+  .price-row {
+    margin-top: 6px;
+    background: var(--white);
+    border: 1px solid var(--hairline);
+    border-radius: 16px;
+    padding: 12px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 14px;
+  }
+  .price-row strong { color: var(--pine); font-weight: 600; }
+
+  /* 06 Lockup Variants */
+  .p6 { background: #1a211d; padding: 52px 24px 24px; }
+  .strips {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .strip {
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .strip img { width: 135px; }
+
+  /* 07 Print & Ledger */
+  .p7 { background: var(--deep-pine); color: var(--ink); padding: 54px 36px 32px; }
+  .ledger-card {
+    width: 100%;
+    height: 100%;
+    background: var(--white);
+    border-radius: 20px;
+    padding: 28px 30px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .ledger-top { display: flex; justify-content: space-between; align-items: center; }
+  .ledger-top img { height: 28px; }
+  .ledger-top span { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--terracotta); font-weight: 600; }
+  .ledger-rows { display: flex; flex-direction: column; gap: 10px; }
+  .lrow {
+    display: flex;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--hairline);
+    padding-bottom: 10px;
+    font-size: 15px;
+  }
+  .lrow b { color: var(--pine); font-weight: 600; }
+  .ledger-foot { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+
+  /* 08 Dark Surface */
+  .p8 { background: var(--dark); color: var(--mist); border: 1px solid rgba(238,242,239,0.08); }
+  .p8 img { width: 270px; margin-bottom: 24px; }
+  .p8 .rule { width: 48px; height: 2px; background: var(--terracotta); margin-bottom: 16px; }
+  .p8 p { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(238,242,239,0.65); }
+
+  /* 09 Icon & Scale */
+  .p9 { background: var(--mist); color: var(--ink); padding: 54px 32px 28px; }
+  .icon-row {
+    display: flex;
+    gap: 22px;
+    align-items: center;
+    justify-content: center;
+  }
+  .app-icon {
+    width: 112px;
+    height: 112px;
+    border-radius: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .app-icon img { width: 52px; }
+  .fav-row {
+    margin-top: 26px;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .fav {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .fav img { width: 18px; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">Alder &amp; Oak Dental Studio — Brand Kit</div>
+    <div class="meta">The Calm Ledger · Portland, OR · Tokens + Identity System</div>
+  </header>
+
+  <div class="grid">
+    <div class="panel p1">
+      <div class="tag">01 / Primary Lockup</div>
+      <div class="tag-right">#20513C</div>
+      <img src="alder-oak-logo-white.svg" alt="Alder & Oak primary logo" />
+    </div>
+
+    <div class="panel p2">
+      <div class="tag">02 / Mark Geometry</div>
+      <div class="tag-right">Arched A</div>
+      <div class="geo-box">
+        <img src="alder-oak-mark-brand.svg" alt="Alder & Oak mark" />
+      </div>
+    </div>
+
+    <div class="panel p3">
+      <div class="tag" style="color:#151a17">03 / Color Tokens</div>
+      <div class="swatches">
+        <div class="swatch" style="background:#20513c;color:#fff"><b>Studio Pine</b><span>#20513C</span></div>
+        <div class="swatch" style="background:#16382a;color:#fff"><b>Deep Pine</b><span>#16382A</span></div>
+        <div class="swatch" style="background:#a3471f;color:#fff"><b>Terracotta</b><span>#A3471F</span></div>
+        <div class="swatch" style="background:#eef2ef;color:#151a17;border:1px solid #d2dbd5"><b>Sage Mist</b><span>#EEF2EF</span></div>
+        <div class="swatch" style="background:#a9cbb4;color:#151a17"><b>Pale Sage</b><span>#A9CBB4</span></div>
+        <div class="swatch" style="background:#151a17;color:#eef2ef"><b>Studio Ink</b><span>#151A17</span></div>
+      </div>
+    </div>
+
+    <div class="panel p4">
+      <div class="tag">04 / Typography</div>
+      <div class="tag-right">Erode + Satoshi</div>
+      <div class="type-display">Calm care,<br />printed <em>prices.</em></div>
+      <div class="type-body">A confident serif that reads like a practice nameplate paired with a plain-spoken grotesk that explains the bill before anything begins.</div>
+      <div class="type-meta">
+        <span>Display · Erode 500</span>
+        <span>Body · Satoshi 400 · 17px/1.6</span>
+      </div>
+    </div>
+
+    <div class="panel p5">
+      <div class="tag" style="color:#eef2ef">05 / Digital Interface</div>
+      <div class="browser">
+        <div class="browser-bar"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+        <div class="browser-nav">
+          <img src="alder-oak-wordmark-brand.svg" alt="Alder & Oak" />
+          <div class="pill">Book a visit</div>
+        </div>
+        <div class="browser-hero">
+          <h2>Every price printed before you sit down.</h2>
+          <p>Pearl District, Portland · Mon–Sat</p>
+          <div class="price-row">
+            <span>New Patient Exam + X-Rays (90 min)</span>
+            <strong>$245</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel p6">
+      <div class="tag" style="color:#eef2ef">06 / Lockup Variants</div>
+      <div class="strips">
+        <div class="strip" style="background:#ffffff"><img src="alder-oak-logo-black.svg" alt="Black lockup" /></div>
+        <div class="strip" style="background:#eef2ef"><img src="alder-oak-logo-brand.svg" alt="Pine lockup" /></div>
+        <div class="strip" style="background:#131a15"><img src="alder-oak-logo-white.svg" alt="White lockup" /></div>
+      </div>
+    </div>
+
+    <div class="panel p7">
+      <div class="tag" style="color:#eef2ef">07 / Print &amp; Ledger</div>
+      <div class="ledger-card">
+        <div class="ledger-top">
+          <img src="alder-oak-mark-brand.svg" alt="Mark" />
+          <span>Fee Schedule</span>
+        </div>
+        <div class="ledger-rows">
+          <div class="lrow"><span>Hygiene &amp; Polish (60 min)</span><b>$165</b></div>
+          <div class="lrow"><span>New Patient Exam (90 min)</span><b>$245</b></div>
+          <div class="lrow"><span>Emergency Exam (30 min)</span><b>$120</b></div>
+        </div>
+        <div class="ledger-foot">
+          <span>1214 NW Flanders St, Portland</span>
+          <span>(503) 555-0194</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel p8">
+      <div class="tag">08 / Dark Surface</div>
+      <div class="tag-right">#131A15</div>
+      <img src="alder-oak-logo-white.svg" alt="White logo on dark" />
+      <div class="rule"></div>
+      <p>Pearl District · Since 2016</p>
+    </div>
+
+    <div class="panel p9">
+      <div class="tag">09 / Icon &amp; Scale</div>
+      <div class="icon-row">
+        <div class="app-icon" style="background:#20513c"><img src="alder-oak-mark-white.svg" alt="Pine icon" /></div>
+        <div class="app-icon" style="background:#151a17"><img src="alder-oak-mark-white.svg" alt="Ink icon" /></div>
+        <div class="app-icon" style="background:#ffffff;border:1px solid #d2dbd5"><img src="alder-oak-mark-brand.svg" alt="Light icon" /></div>
+      </div>
+      <div class="fav-row">
+        <div class="fav" style="background:#20513c"><img src="alder-oak-mark-white.svg" alt="Favicon" /></div>
+        <div class="fav" style="background:#ffffff;border:1px solid #d2dbd5"><img src="alder-oak-mark-brand.svg" alt="Favicon" /></div>
+        <span>36px / 112px App &amp; Favicon Scale</span>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

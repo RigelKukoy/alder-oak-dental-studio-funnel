@@ -1,0 +1,672 @@
+﻿{
+  "name": "AOD-WF4-NoShow",
+  "nodes": [
+    {
+      "id": "ef28d500-409c-4bc4-be61-4a73df44c0f6",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        80,
+        260
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "bd07eb4f-96e5-4ca4-bf99-63cb2bed6519",
+      "name": "Validate input",
+      "notesInFlow": true,
+      "notes": "Why Code: contract validation + campaign-id derivation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        260
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: validate the one no-show candidate and derive appointment-scoped campaign ids before any side effect\nconst items = $input.all();\nconst out = (o) => [{ json: o }];\nif (items.length !== 1) return out({ ok: false, result: 'invalid_field', field: 'items', lid: '', appointment_id: '' });\nconst d = items[0].json || {};\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst CAMPAIGN = /^[a-z0-9_\\-]{3,64}$/;\nconst SEGMENTS = ['unaccepted_plan', 'overdue_recall', 'stale_inquiry', 'direct_intake', 'referral_credit'];\nconst SERVICES = ['hygiene_recall', 'new_patient_exam', 'invisalign_consult', 'implant_consult', 'emergency_visit'];\nconst text = (v) => typeof v === 'string' && v.trim() !== '' && v !== 'null' && v !== 'undefined';\nconst count = (v, min, max) => {\n  const s = String(v);\n  if (!/^\\d+$/.test(s)) return null;\n  const n = Number(s);\n  return n < min || n > max ? null : n;\n};\nconst bad = (field) => out({ ok: false, result: 'invalid_field', field, lid: text(d.lid) ? d.lid : '', appointment_id: text(d.appointment_id) ? d.appointment_id : '' });\nif (!text(d.lid) || !LID.test(d.lid)) return bad('lid');\nif (!text(d.contact_id)) return bad('contact_id');\nif (!text(d.appointment_id)) return bad('appointment_id');\nconst reschedule = count(d.reschedule_count, 0, 2);\nif (reschedule === null) return bad('reschedule_count');\nconst prior = count(d.prior_noshows, 0, 98);\nif (prior === null) return bad('prior_noshows');\nif (!text(d.service_key) || !SERVICES.includes(d.service_key)) return bad('service_key');\nif (!text(d.segment) || !SEGMENTS.includes(d.segment)) return bad('segment');\nconst apptKey = String(d.appointment_id).toLowerCase().replace(/[^a-z0-9_-]/g, '_');\nconst campaign = 'noshow_' + apptKey;\nconst escalationCampaign = 'noshow_esc_' + apptKey;\nif (!CAMPAIGN.test(campaign) || !CAMPAIGN.test(escalationCampaign)) return bad('appointment_id');\nreturn out({\n  ok: true, lid: d.lid, contact_id: String(d.contact_id).trim(), appointment_id: String(d.appointment_id),\n  reschedule_count: reschedule, prior_noshows: prior, service_key: d.service_key, segment: d.segment,\n  campaign_id: campaign, escalation_campaign_id: escalationCampaign, is_rescue: reschedule < 2,\n});\n"
+      }
+    },
+    {
+      "id": "5376ce78-a728-49ab-b745-b49fa0ed0739",
+      "name": "Route by reschedule count",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        700,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.is_rescue }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "57941b15-c8f8-4985-9b84-285ec8c965c1",
+      "name": "Prep rescue",
+      "notesInFlow": true,
+      "notes": "Why Code: shape I2 input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: shape the I2 Send-Guarded input; prior_noshows increments by exactly one on the rescue send\nconst d = $('Validate input').first().json;\nreturn [{ json: {\n  lid: d.lid,\n  campaign_id: d.campaign_id,\n  segment: d.segment,\n  service_key: d.service_key,\n  send_tag: 'send:noshow_rescue',\n  contact_id: d.contact_id,\n  fields: { prior_noshows: d.prior_noshows + 1 },\n} }];\n"
+      }
+    },
+    {
+      "id": "2ab64458-f9f8-4a3a-a503-b41972b3de7c",
+      "name": "Send-Guarded rescue",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1300,
+        120
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "uCbEN0XiaCvWGPjI"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "9107560b-a996-496d-ae3a-d98d7c336cc4",
+      "name": "Decide rescue",
+      "notesInFlow": true,
+      "notes": "Why Code: map I2 result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: branch on the I2 result and emit the return contract for the rescue path\nconst r = $input.first().json || {};\nconst d = $('Validate input').first().json;\nconst allowed = ['sent', 'skipped_optout', 'skipped_existing'];\nconst result = allowed.includes(r.result) ? r.result : 'failed';\nreturn [{ json: { result, lid: d.lid, appointment_id: d.appointment_id } }];\n"
+      }
+    },
+    {
+      "id": "7810b5ed-a450-4b10-b28f-06272994b852",
+      "name": "Prep escalation insert",
+      "notesInFlow": true,
+      "notes": "Why Code: shape I1 sentinel insert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        460
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: shape the I1 insert_if_absent sentinel that makes escalation idempotent per appointment\nconst d = $('Validate input').first().json;\nconst dedupe = String(d.appointment_id).replace(/[^A-Za-z0-9_.:-]/g, '_');\nreturn [{ json: {\n  op: 'insert_if_absent',\n  lead_id: d.lid,\n  campaign_id: d.escalation_campaign_id,\n  status: 'pending',\n  segment: d.segment,\n  service_key: d.service_key,\n  appointment_id: d.appointment_id,\n  reschedule_count: d.reschedule_count,\n  ghl_contact_id: d.contact_id,\n  last_error: 'noshow_escalated',\n  event_dedupe_key: 'noshow_escalation:' + dedupe,\n} }];\n"
+      }
+    },
+    {
+      "id": "2430a26f-175b-4bf3-a8a5-b54ae3628a40",
+      "name": "Ledger insert sentinel",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        460
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cb1QcZ6LBQ1fqlDp"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "7ca2295e-2270-400e-ba6a-8b5a5e82ebdc",
+      "name": "Decide escalation insert",
+      "notesInFlow": true,
+      "notes": "Why Code: gate alert on confirmed sentinel",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        460
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: only a confirmed sentinel may alert; an existing failed sentinel means it already escalated\nconst r = $input.first().json || {};\nconst d = $('Validate input').first().json;\nlet isClose = false;\nlet result = 'failed';\nif (r.ok === true && r.result === 'inserted') {\n  isClose = true;\n} else if (r.ok === true && r.result === 'noop') {\n  isClose = true;\n} else if (r.ok === true && r.result === 'skipped_existing') {\n  if (r.status === 'pending') isClose = true;\n  else if (r.status === 'failed') result = 'skipped_existing';\n  else if (r.status === 'opted_out') result = 'skipped_optout';\n  else result = 'skipped_existing';\n} else if (r.result === 'refused_opted_out') {\n  result = 'skipped_optout';\n}\nreturn [{ json: { is_close: isClose, result, lid: d.lid, appointment_id: d.appointment_id } }];\n"
+      }
+    },
+    {
+      "id": "1b12a127-ec14-489b-9797-521c722da0c0",
+      "name": "Is escalation close needed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1880,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.is_close }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e5e74c26-a1bd-45b1-a06a-3c9847bf7809",
+      "name": "Prep escalation close",
+      "notesInFlow": true,
+      "notes": "Why Code: shape I1 terminal transition",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        460
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: move the sentinel to the terminal failed state so a repeat is a cheap skip\nconst d = $('Validate input').first().json;\nreturn [{ json: {\n  lead_id: d.lid,\n  campaign_id: d.escalation_campaign_id,\n  status: 'failed',\n  appointment_id: d.appointment_id,\n  reschedule_count: d.reschedule_count,\n  last_error: 'noshow_escalated',\n} }];\n"
+      }
+    },
+    {
+      "id": "a7f4be5a-c09d-469c-b923-315d9506ee78",
+      "name": "Ledger close sentinel",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2440,
+        460
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cb1QcZ6LBQ1fqlDp"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "b0bcba96-4c54-4066-88c9-b850c8da979c",
+      "name": "Decide escalation close",
+      "notesInFlow": true,
+      "notes": "Why Code: single-alert guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2720,
+        460
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: alert exactly once; a lost close race (row already failed) must not send a second Slack message\nconst r = $input.first().json || {};\nconst d = $('Validate input').first().json;\nlet isAlert = false;\nlet result = 'failed';\nif (r.ok === true) {\n  isAlert = true;\n} else if (r.result === 'skipped_existing' || (r.result === 'illegal_transition' && r.from === 'failed')) {\n  result = 'skipped_existing';\n} else if (r.result === 'refused_opted_out') {\n  result = 'skipped_optout';\n}\nreturn [{ json: { is_alert: isAlert, result, lid: d.lid, appointment_id: d.appointment_id } }];\n"
+      }
+    },
+    {
+      "id": "93838b29-059c-4e53-9673-ebace094f5d8",
+      "name": "Is alert needed",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        3000,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.is_alert }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "514d48c1-aab1-4a1d-8d1a-89b7ea819373",
+      "name": "Prep alert",
+      "notesInFlow": true,
+      "notes": "Why Code: fixed I5 payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3280,
+        460
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: build the fixed I5 alert payload (no free text, no PII)\nconst d = $('Validate input').first().json;\nreturn [{ json: { kind: 'noshow_escalation', lid: d.lid, workflow: 'AOD-WF4-NoShow', detail_code: 'reschedule_cap' } }];\n"
+      }
+    },
+    {
+      "id": "f3942911-3ffe-443f-a560-fbecc9152c42",
+      "name": "Escalation alert",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3560,
+        460
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "c5886fc3-6894-4ae9-8ab2-30b7993a1be0",
+      "name": "Decide alert",
+      "notesInFlow": true,
+      "notes": "Why Code: map I5 result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3840,
+        460
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: map the I5 ok flag onto the return contract\nconst r = $input.first().json || {};\nconst d = $('Validate input').first().json;\nreturn [{ json: { result: r.ok === true ? 'escalated' : 'failed', lid: d.lid, appointment_id: d.appointment_id } }];\n"
+      }
+    },
+    {
+      "id": "78c28a51-3771-462f-b703-c534227f1198",
+      "name": "Return result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4600,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ret-ok",
+              "name": "ok",
+              "type": "boolean",
+              "value": "={{ $json.ok !== false }}"
+            },
+            {
+              "id": "ret-1",
+              "name": "result",
+              "type": "string",
+              "value": "={{ $json.result }}"
+            },
+            {
+              "id": "ret-2",
+              "name": "lid",
+              "type": "string",
+              "value": "={{ $json.lid }}"
+            },
+            {
+              "id": "ret-3",
+              "name": "appointment_id",
+              "type": "string",
+              "value": "={{ $json.appointment_id }}"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "3b25db16-d129-4d20-9920-adf1fca32ae3",
+      "name": "## 1. Validate candidate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        180
+      ],
+      "parameters": {
+        "content": "## 1. Validate candidate\nChecks the one no-show item (lid, contact, appointment, reschedule/prior counts, service, segment) and derives the appointment-scoped campaign ids. Failure path: an invalid item returns `result: failed` with `reason_code: invalid_<field>` and writes nothing.",
+        "height": 360,
+        "width": 480,
+        "color": 5
+      }
+    },
+    {
+      "id": "f37706a2-0ab6-4389-a29a-fc4a1eeb3413",
+      "name": "## 2. Route by reschedule count",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        580,
+        180
+      ],
+      "parameters": {
+        "content": "## 2. Route by reschedule count\n`reschedule_count < 2` goes to the rescue send; `2` (policy cap) goes to escalation. Failure path: a malformed count was already rejected upstream.",
+        "height": 300,
+        "width": 300,
+        "color": 6
+      }
+    },
+    {
+      "id": "6d67a40c-ee96-4f21-ba41-71911d0fe6ca",
+      "name": "## 3. Rescue send",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        20
+      ],
+      "parameters": {
+        "content": "## 3. Rescue send\n`prior_noshows + 1` is written first, then the `send:noshow_rescue` tag, both only through AOD-Send-Guarded (write-ahead + ledger guard). Failure path: I2 `failed` or `skipped_*` is returned as-is, never retried here.",
+        "height": 300,
+        "width": 760,
+        "color": 4
+      }
+    },
+    {
+      "id": "3f8b8d5a-bd41-4264-8c28-08d2e2d3b4c0",
+      "name": "## 4. Escalation at the cap",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        380
+      ],
+      "parameters": {
+        "content": "## 4. Escalation at the cap\nAn appointment-scoped ledger sentinel makes escalation idempotent: insert if absent, close it to `failed`, then alert once. Failure path: an existing failed sentinel, a lost close race or an opted-out lid returns `skipped_*` with no second Slack message.",
+        "height": 300,
+        "width": 3560,
+        "color": 4
+      }
+    },
+    {
+      "id": "25aeab59-2a04-468b-8425-aa432d0595e3",
+      "name": "## 5. Return",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4560,
+        180
+      ],
+      "parameters": {
+        "content": "## 5. Return\nEmits exactly `{result, lid, appointment_id}` for the calling WF4 tick. Failure path: none — every branch converges here with a terminal result.",
+        "height": 300,
+        "width": 400,
+        "color": 4
+      }
+    },
+    {
+      "id": "0e2dc6d6-61c3-4775-a06a-81f80c2b8c8b",
+      "name": "Input valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        300,
+        380
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.ok }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Validate input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate input": {
+      "main": [
+        [
+          {
+            "node": "Input valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by reschedule count": {
+      "main": [
+        [
+          {
+            "node": "Prep rescue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prep escalation insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep rescue": {
+      "main": [
+        [
+          {
+            "node": "Send-Guarded rescue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send-Guarded rescue": {
+      "main": [
+        [
+          {
+            "node": "Decide rescue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide rescue": {
+      "main": [
+        [
+          {
+            "node": "Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep escalation insert": {
+      "main": [
+        [
+          {
+            "node": "Ledger insert sentinel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger insert sentinel": {
+      "main": [
+        [
+          {
+            "node": "Decide escalation insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide escalation insert": {
+      "main": [
+        [
+          {
+            "node": "Is escalation close needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is escalation close needed": {
+      "main": [
+        [
+          {
+            "node": "Prep escalation close",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep escalation close": {
+      "main": [
+        [
+          {
+            "node": "Ledger close sentinel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger close sentinel": {
+      "main": [
+        [
+          {
+            "node": "Decide escalation close",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide escalation close": {
+      "main": [
+        [
+          {
+            "node": "Is alert needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is alert needed": {
+      "main": [
+        [
+          {
+            "node": "Prep alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep alert": {
+      "main": [
+        [
+          {
+            "node": "Escalation alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escalation alert": {
+      "main": [
+        [
+          {
+            "node": "Decide alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide alert": {
+      "main": [
+        [
+          {
+            "node": "Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input valid?": {
+      "main": [
+        [
+          {
+            "node": "Route by reschedule count",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

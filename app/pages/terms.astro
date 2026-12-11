@@ -1,0 +1,147 @@
+---
+import Base from "../layouts/Base.astro";
+import DarkCardShell from "../../components/DarkCardShell.astro";
+---
+
+<Base title="Terms of use | Alder & Oak Dental Studio">
+  <DarkCardShell labelledBy="legal-heading" align="left">
+    <div class="legal-page-wrap">
+      <p class="legal-site">Pearl District &middot; 1214 NW Flanders St, Portland, OR</p>
+      <h1 id="legal-heading">Terms of use</h1>
+      <p class="legal-banner" role="note">
+        Portfolio demonstration. Synthetic records only; no protected health information is collected
+        or stored.
+      </p>
+      <p class="legal-updated">Last updated December 5, 2026</p>
+
+      <div class="legal-prose">
+        <p>
+          These terms cover this website and the booking request it sends to Alder &amp; Oak Dental
+          Studio at 1214 NW Flanders St, Pearl District, Portland, OR. By using the site you accept
+          them.
+        </p>
+
+        <h2>A demonstration site</h2>
+        <p>
+          This site is a portfolio demonstration for a synthetic clinic. The practice, its records,
+          and its messages are illustrative; no real patient records are created, and no protected
+          health information should be entered anywhere on the site.
+        </p>
+
+        <h2>Prices and deposits</h2>
+        <p>
+          Every price and deposit shown here comes from our published service sheet, which is the
+          same list the front desk uses. Prices may change, and a price shown before your visit is
+          an estimate of the published fee, not a quote for a treatment plan.
+        </p>
+        <p>
+          Where a deposit applies, it holds your slot and is credited toward your treatment. The
+          deposit amount for each visit type is shown before you submit a request.
+        </p>
+
+        <h2>Not medical advice</h2>
+        <p>
+          The content on this site is general information about the practice and its published
+          fees. It is not dental or medical advice, and it does not create a dentist&ndash;patient
+          relationship. For a dental emergency call <a href="tel:+15035550194">(503)&nbsp;555-0194</a>;
+          for a medical emergency call 911.
+        </p>
+
+        <h2>Requests and cancellations</h2>
+        <p>
+          A submitted request asks for a visit; it is confirmed when the front desk replies. Cancel
+          or reschedule by phone at <a href="tel:+15035550194">(503)&nbsp;555-0194</a>, ideally at
+          least 24 hours before the appointment so the slot can go to another patient.
+        </p>
+
+        <h2>Consent and messages</h2>
+        <p>
+          Email and SMS updates are sent only when you tick the consent box on the booking form. See
+          the <a href="/sms-terms">SMS Terms</a> for the exact consent wording, message types, and
+          opt-out instructions, and the <a href="/privacy">privacy notice</a> for what the form
+          collects.
+        </p>
+      </div>
+
+      <p class="legal-back">
+        <a href="/book">Request a visit</a> &middot;{" "}
+        <a href="tel:+15035550194">(503)&nbsp;555-0194</a>
+      </p>
+    </div>
+  </DarkCardShell>
+</Base>
+
+<style>
+  .legal-page-wrap {
+    max-width: 72ch;
+  }
+  .legal-site {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  h1 {
+    margin: 0 0 var(--space-md);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    letter-spacing: -0.02em;
+    font-size: clamp(34px, 3.8vw, 50px);
+    line-height: 1.06;
+  }
+  .legal-banner {
+    margin: 0 0 var(--space-sm);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(238, 242, 239, 0.14);
+    color: rgba(238, 242, 239, 0.9);
+    border-radius: 12px;
+    padding: var(--space-sm) var(--space-md);
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+  .legal-updated {
+    margin: 0 0 var(--space-xl);
+    font-size: 14px;
+    color: rgba(238, 242, 239, 0.68);
+  }
+  .legal-prose {
+    font-size: var(--type-body);
+    line-height: 1.65;
+    color: rgba(238, 242, 239, 0.88);
+  }
+  .legal-prose h2 {
+    margin: var(--space-xl) 0 var(--space-xs);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    font-size: 24px;
+    line-height: 1.2;
+    color: var(--color-text-on-dark);
+  }
+  .legal-prose p {
+    margin: 0 0 var(--space-md);
+  }
+  .legal-prose ul {
+    margin: 0 0 var(--space-md);
+    padding-left: 1.2em;
+  }
+  .legal-prose li {
+    margin: 0 0 var(--space-2xs);
+  }
+  .legal-prose a,
+  .legal-back a {
+    color: var(--color-text-on-dark);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .legal-prose a:hover,
+  .legal-back a:hover {
+    color: var(--color-cta-orange);
+  }
+  .legal-back {
+    margin: var(--space-xl) 0 0;
+    font-size: var(--type-meta);
+    color: rgba(238, 242, 239, 0.78);
+  }
+</style>

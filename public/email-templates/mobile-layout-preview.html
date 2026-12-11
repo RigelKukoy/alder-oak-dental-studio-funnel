@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile Email Layout Comparison — Option 1 vs Option 2</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 20px 48px;
+    background: #161b18;
+    color: #eef2ef;
+    font-family: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  }
+  .header {
+    max-width: 860px;
+    margin: 0 auto 24px;
+    text-align: center;
+  }
+  .header h1 {
+    margin: 0 0 8px;
+    font-size: 22px;
+    font-weight: 600;
+  }
+  .header p {
+    margin: 0;
+    font-size: 14px;
+    color: #a9cbb4;
+  }
+  .grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 32px;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .col {
+    width: 390px;
+  }
+  .label {
+    margin: 0 0 10px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #f9ecd4;
+  }
+  .sub {
+    margin: 0 0 14px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #b7c4bc;
+  }
+  .phone {
+    width: 375px;
+    border-radius: 28px;
+    overflow: hidden;
+    border: 6px solid #2b352f;
+    background: #eef2ef;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  }
+  iframe {
+    display: block;
+    width: 363px;
+    height: 780px;
+    border: 0;
+    background: #eef2ef;
+  }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h1>Alder &amp; Oak — Mobile Email Layout Comparison (375px)</h1>
+    <p>Both options fix the missing <code>.hero-logo</code> / <code>.main-wrap</code> classes and eliminate the hard image cutoff without regenerating the photo.</p>
+  </div>
+
+  <div class="grid">
+    <!-- OPTION 1 -->
+    <div class="col">
+      <div class="label">Option 1 — CSS-Only Fix + Seamless Fade (Recommended)</div>
+      <p class="sub">Keeps the floating-card-over-portrait look. Fixes <code>.hero-logo</code> (84px), zooms background to <code>125% auto</code> for headspace above her smile, and fades the bottom into Sage Mist (<code>#eef2ef</code>).</p>
+      <div class="phone">
+        <iframe title="Option 1 Preview" srcdoc="<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<style>
+  @media only screen and (max-width:620px){
+    .shell{padding:12px 10px 24px 10px !important;}
+    .main-wrap{
+      width:100% !important;
+      max-width:100% !important;
+      table-layout:fixed !important;
+      border-radius:16px !important;
+      background-image:linear-gradient(to bottom, rgba(238,242,239,0) 42%, #eef2ef 64%), url('brand/email-hero-v5.webp') !important;
+      background-size:100% 100%, 125% auto !important;
+      background-position:center top, center top !important;
+    }
+    .hero{height:176px !important;padding:14px 14px 0 14px !important;}
+    .hero-logo{width:84px !important;height:auto !important;}
+    .hero-line{padding-top:6px !important;font-size:8.5px !important;letter-spacing:0.12em !important;}
+    .card-wrap{padding:0 12px !important;}
+    .card{width:100% !important;max-width:100% !important;table-layout:fixed !important;}
+    .card-inner{padding:22px 18px 20px 18px !important;border-radius:16px !important;}
+    .h1{font-size:24px !important;line-height:1.22 !important;}
+    .footer-table{width:100% !important;max-width:100% !important;table-layout:fixed !important;border-radius:16px !important;}
+    .footer-col{display:block !important;width:100% !important;max-width:100% !important;box-sizing:border-box !important;}
+    .footer-left{border-radius:16px 16px 0 0 !important;padding:22px 18px !important;}
+    .footer-right{border-radius:0 0 16px 16px !important;padding:20px !important;}
+    .footer-mark{width:64px !important;height:auto !important;}
+  }
+</style>
+</head>
+<body style='margin:0;padding:0;background-color:#eef2ef;'>
+<table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' bgcolor='#eef2ef' style='margin:0;padding:0;background-color:#eef2ef;border-collapse:collapse;'>
+<tr>
+<td align='center' valign='top' class='shell' style='padding:32px 16px 40px 16px;background-color:#eef2ef;'>
+  <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' class='main-wrap' style='width:100%;max-width:600px;border-collapse:collapse;background-color:#eef2ef;background-image:url(&quot;brand/email-hero-v5.webp&quot;);background-repeat:no-repeat;background-position:center top;background-size:100% auto;border-radius:20px;overflow:hidden;'>
+    <tr>
+      <td class='hero' height='310' align='center' valign='top' style='height:310px;padding:34px 24px 0 24px;text-align:center;'>
+        <img class='hero-logo' src='brand/alder-oak-logo-white.png' width='150' height='81' alt='Alder &amp; Oak Dental Studio' style='display:block;margin:0 auto;width:150px;height:81px;border:0;'>
+        <div class='hero-line' style='padding-top:12px;font-family:system-ui,Arial,sans-serif;font-size:10.5px;font-weight:500;line-height:1.5;letter-spacing:0.18em;text-transform:uppercase;color:#eef2ef;text-shadow:0 1px 4px rgba(0,0,0,0.55);'>Pearl District, Portland</div>
+      </td>
+    </tr>
+    <tr>
+      <td class='card-wrap' style='padding:0 22px;'>
+        <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' class='card' style='width:100%;max-width:600px;margin:0 auto;border-collapse:separate;border-spacing:0;'>
+          <tr>
+            <td class='card-inner' bgcolor='#ffffff' style='background-color:#ffffff;border:1px solid #d2dbd5;border-radius:20px;padding:34px 32px 30px 32px;'>
+              <table role='presentation' cellpadding='0' cellspacing='0' border='0' style='border-collapse:separate;border-spacing:0;'>
+                <tr>
+                  <td bgcolor='#f9ecd4' style='background-color:#f9ecd4;border:1px solid #92580a;border-radius:999px;padding:6px 14px;font-family:ui-monospace,Consolas,monospace;font-size:10.5px;line-height:1.4;letter-spacing:0.1em;color:#92580a;text-transform:uppercase;'>MISSED APPOINTMENT, EASY RESCHEDULE</td>
+                </tr>
+              </table>
+              <div class='h1' style='padding-top:18px;font-family:Georgia,serif;font-size:30px;font-weight:500;line-height:1.18;letter-spacing:-0.3px;color:#151a17;'>We missed you today, {{contact.first_name}}.</div>
+              <div style='padding-top:14px;font-family:system-ui,Arial,sans-serif;font-size:15.5px;line-height:1.7;color:#4c5a52;'>Life happens, no judgment at all. Whenever you&#39;re ready, grab a new time online and we&#39;ll get you right back on the schedule:</div>
+              <div style='padding-top:24px;'>
+                <table role='presentation' cellpadding='0' cellspacing='0' border='0'>
+                  <tr>
+                    <td bgcolor='#a3471f' align='center' style='background-color:#a3471f;border-radius:999px;'>
+                      <a href='#' style='display:inline-block;padding:15px 30px;border-radius:999px;background-color:#a3471f;font-family:system-ui,Arial,sans-serif;font-size:15px;font-weight:500;line-height:1.2;color:#ffffff;text-decoration:none;'>Pick a New Time</a>
+                    </td>
+                  </tr>
+                </table>
+              </div>
+              <div style='padding-top:30px;font-family:ui-monospace,Consolas,monospace;font-size:10.5px;line-height:1.4;letter-spacing:0.14em;color:#4c5a52;text-transform:uppercase;'>Good to know</div>
+              <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='width:100%;border-collapse:collapse;margin-top:10px;'>
+                <tr>
+                  <td width='34' valign='top' style='width:34px;padding:13px 0;border-bottom:1px solid #d2dbd5;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.6;color:#20513c;'>01</td>
+                  <td valign='top' style='padding:13px 0;border-bottom:1px solid #d2dbd5;font-family:system-ui,Arial,sans-serif;font-size:14px;line-height:1.6;color:#151a17;'>We have open weekday and Saturday morning slots available.</td>
+                </tr>
+                <tr>
+                  <td width='34' valign='top' style='width:34px;padding:13px 0;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.6;color:#20513c;'>02</td>
+                  <td valign='top' style='padding:13px 0;font-family:system-ui,Arial,sans-serif;font-size:14px;line-height:1.6;color:#151a17;'>Need help finding a time? Reply to this email or call <a href='#' style='color:#20513c;text-decoration:underline;white-space:nowrap;'>(503) 555 0194</a>.</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+    <tr><td height='20' style='height:20px;font-size:0;line-height:0;'>&nbsp;</td></tr>
+  </table>
+  <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='width:100%;max-width:600px;'>
+    <tr><td height='12' style='height:12px;font-size:0;line-height:0;'>&nbsp;</td></tr>
+  </table>
+  <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' class='footer-table' style='width:100%;max-width:600px;border-collapse:separate;border-spacing:0;border:1px solid #d2dbd5;border-radius:20px;overflow:hidden;'>
+    <tr>
+      <td class='footer-col footer-left' bgcolor='#20513c' style='background-color:#20513c;padding:22px 18px;'>
+        <div style='font-family:Georgia,serif;font-size:21px;font-weight:600;color:#ffffff;'>Alder &amp; Oak Dental Studio</div>
+        <div style='padding-top:8px;font-family:system-ui,Arial,sans-serif;font-size:13.5px;font-weight:600;color:#a9cbb4;'>Call <a href='#' style='color:#ffffff;text-decoration:underline;'>(503) 555 0194</a></div>
+        <div style='padding-top:6px;font-family:system-ui,Arial,sans-serif;font-size:12px;line-height:1.65;color:rgba(238,242,239,0.82);'>Mon to Fri, 8 AM to 5:30 PM | Sat, 9 AM to 1 PM<br/>1214 NW Flanders St, Portland, OR 97209</div>
+      </td>
+      <td class='footer-col footer-right' align='center' bgcolor='#ffffff' style='background-color:#ffffff;padding:20px;text-align:center;'>
+        <img class='footer-mark' src='brand/alder-oak-mark-brand.png' width='64' height='61' alt='Alder &amp; Oak' style='display:block;margin:0 auto;width:64px;height:auto;border:0;'>
+      </td>
+    </tr>
+  </table>
+</td>
+</tr>
+</table>
+</body>
+</html>"></iframe>
+      </div>
+    </div>
+
+    <!-- OPTION 2 -->
+    <div class="col">
+      <div class="label">Option 2 — Split Hero Banner + Body Card (Most Bulletproof)</div>
+      <p class="sub">Portrait lives strictly inside the top hero banner (<code>210px</code> tall, <code>cover</code>). The white card sits cleanly below on Sage Mist — works identically in Gmail, Apple Mail, and Outlook regardless of body length.</p>
+      <div class="phone">
+        <iframe title="Option 2 Preview" srcdoc="<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<style>
+  @media only screen and (max-width:620px){
+    .shell{padding:12px 10px 24px 10px !important;}
+    .hero-banner{height:210px !important;padding:14px 14px 0 14px !important;border-radius:16px 16px 0 0 !important;background-size:cover !important;background-position:center 22% !important;}
+    .hero-logo{width:84px !important;height:auto !important;}
+    .hero-line{padding-top:6px !important;font-size:8.5px !important;letter-spacing:0.12em !important;}
+    .card-inner{padding:22px 18px 20px 18px !important;border-radius:0 0 16px 16px !important;}
+    .h1{font-size:24px !important;line-height:1.22 !important;}
+    .footer-table{width:100% !important;max-width:100% !important;table-layout:fixed !important;border-radius:16px !important;}
+    .footer-col{display:block !important;width:100% !important;max-width:100% !important;box-sizing:border-box !important;}
+    .footer-left{border-radius:16px 16px 0 0 !important;padding:22px 18px !important;}
+    .footer-right{border-radius:0 0 16px 16px !important;padding:20px !important;}
+    .footer-mark{width:64px !important;height:auto !important;}
+  }
+</style>
+</head>
+<body style='margin:0;padding:0;background-color:#eef2ef;'>
+<table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' bgcolor='#eef2ef' style='margin:0;padding:0;background-color:#eef2ef;border-collapse:collapse;'>
+<tr>
+<td align='center' valign='top' class='shell' style='padding:32px 16px 40px 16px;background-color:#eef2ef;'>
+  <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='width:100%;max-width:600px;border-collapse:separate;border-spacing:0;border:1px solid #d2dbd5;border-radius:16px;overflow:hidden;'>
+    <tr>
+      <td class='hero-banner' height='260' align='center' valign='top' bgcolor='#20513c' style='height:260px;padding:28px 24px 0 24px;text-align:center;background-color:#20513c;background-image:url(&quot;brand/email-hero-v5.webp&quot;);background-repeat:no-repeat;background-position:center 20%;background-size:cover;'>
+        <img class='hero-logo' src='brand/alder-oak-logo-white.png' width='150' height='81' alt='Alder &amp; Oak Dental Studio' style='display:block;margin:0 auto;width:150px;height:81px;border:0;'>
+        <div class='hero-line' style='padding-top:10px;font-family:system-ui,Arial,sans-serif;font-size:10.5px;font-weight:500;line-height:1.5;letter-spacing:0.18em;text-transform:uppercase;color:#eef2ef;text-shadow:0 1px 4px rgba(0,0,0,0.55);'>Pearl District, Portland</div>
+      </td>
+    </tr>
+    <tr>
+      <td class='card-inner' bgcolor='#ffffff' style='background-color:#ffffff;padding:34px 32px 30px 32px;'>
+        <table role='presentation' cellpadding='0' cellspacing='0' border='0' style='border-collapse:separate;border-spacing:0;'>
+          <tr>
+            <td bgcolor='#f9ecd4' style='background-color:#f9ecd4;border:1px solid #92580a;border-radius:999px;padding:6px 14px;font-family:ui-monospace,Consolas,monospace;font-size:10.5px;line-height:1.4;letter-spacing:0.1em;color:#92580a;text-transform:uppercase;'>MISSED APPOINTMENT, EASY RESCHEDULE</td>
+          </tr>
+        </table>
+        <div class='h1' style='padding-top:18px;font-family:Georgia,serif;font-size:30px;font-weight:500;line-height:1.18;letter-spacing:-0.3px;color:#151a17;'>We missed you today, {{contact.first_name}}.</div>
+        <div style='padding-top:14px;font-family:system-ui,Arial,sans-serif;font-size:15.5px;line-height:1.7;color:#4c5a52;'>Life happens, no judgment at all. Whenever you&#39;re ready, grab a new time online and we&#39;ll get you right back on the schedule:</div>
+        <div style='padding-top:24px;'>
+          <table role='presentation' cellpadding='0' cellspacing='0' border='0'>
+            <tr>
+              <td bgcolor='#a3471f' align='center' style='background-color:#a3471f;border-radius:999px;'>
+                <a href='#' style='display:inline-block;padding:15px 30px;border-radius:999px;background-color:#a3471f;font-family:system-ui,Arial,sans-serif;font-size:15px;font-weight:500;line-height:1.2;color:#ffffff;text-decoration:none;'>Pick a New Time</a>
+              </td>
+            </tr>
+          </table>
+        </div>
+        <div style='padding-top:30px;font-family:ui-monospace,Consolas,monospace;font-size:10.5px;line-height:1.4;letter-spacing:0.14em;color:#4c5a52;text-transform:uppercase;'>Good to know</div>
+        <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='width:100%;border-collapse:collapse;margin-top:10px;'>
+          <tr>
+            <td width='34' valign='top' style='width:34px;padding:13px 0;border-bottom:1px solid #d2dbd5;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.6;color:#20513c;'>01</td>
+            <td valign='top' style='padding:13px 0;border-bottom:1px solid #d2dbd5;font-family:system-ui,Arial,sans-serif;font-size:14px;line-height:1.6;color:#151a17;'>We have open weekday and Saturday morning slots available.</td>
+          </tr>
+          <tr>
+            <td width='34' valign='top' style='width:34px;padding:13px 0;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.6;color:#20513c;'>02</td>
+            <td valign='top' style='padding:13px 0;font-family:system-ui,Arial,sans-serif;font-size:14px;line-height:1.6;color:#151a17;'>Need help finding a time? Reply to this email or call <a href='#' style='color:#20513c;text-decoration:underline;white-space:nowrap;'>(503) 555 0194</a>.</td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+  <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='width:100%;max-width:600px;'>
+    <tr><td height='12' style='height:12px;font-size:0;line-height:0;'>&nbsp;</td></tr>
+  </table>
+  <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' class='footer-table' style='width:100%;max-width:600px;border-collapse:separate;border-spacing:0;border:1px solid #d2dbd5;border-radius:20px;overflow:hidden;'>
+    <tr>
+      <td class='footer-col footer-left' bgcolor='#20513c' style='background-color:#20513c;padding:22px 18px;'>
+        <div style='font-family:Georgia,serif;font-size:21px;font-weight:600;color:#ffffff;'>Alder &amp; Oak Dental Studio</div>
+        <div style='padding-top:8px;font-family:system-ui,Arial,sans-serif;font-size:13.5px;font-weight:600;color:#a9cbb4;'>Call <a href='#' style='color:#ffffff;text-decoration:underline;'>(503) 555 0194</a></div>
+        <div style='padding-top:6px;font-family:system-ui,Arial,sans-serif;font-size:12px;line-height:1.65;color:rgba(238,242,239,0.82);'>Mon to Fri, 8 AM to 5:30 PM | Sat, 9 AM to 1 PM<br/>1214 NW Flanders St, Portland, OR 97209</div>
+      </td>
+      <td class='footer-col footer-right' align='center' bgcolor='#ffffff' style='background-color:#ffffff;padding:20px;text-align:center;'>
+        <img class='footer-mark' src='brand/alder-oak-mark-brand.png' width='64' height='61' alt='Alder &amp; Oak' style='display:block;margin:0 auto;width:64px;height:auto;border:0;'>
+      </td>
+    </tr>
+  </table>
+</td>
+</tr>
+</table>
+</body>
+</html>"></iframe>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

@@ -1,0 +1,106 @@
+﻿{
+  "name": "AOD-Error-Alert",
+  "nodes": [
+    {
+      "id": "ca299d0d-dd8a-4b7b-a0f8-281397a1d929",
+      "name": "Note 1 Capture",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        60
+      ],
+      "parameters": {
+        "content": "## 1. Capture Failed Execution\nError Trigger fires for failed productions. Extracts the workflow name, execution id and last executed node only. `error.message` and `error.stack` are never read because they may contain patient data.",
+        "height": 420,
+        "width": 700,
+        "color": 3
+      }
+    },
+    {
+      "id": "443d6c5e-a5fe-45e2-8733-f5e593535201",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        80,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "4aa2aff5-68f3-4274-80da-b9e070ab01e6",
+      "name": "BuildWorkflowError",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: derives a PII-free error descriptor; error.message and error.stack are never read\nconst src = $input.first().json || {};\nconst wfName = String((src.workflow && src.workflow.name) || 'unknown_workflow');\nconst execId = src.execution && src.execution.id != null ? String(src.execution.id) : '';\nconst rawNode = String((src.execution && src.execution.lastNodeExecuted) || 'unknown_node');\nconst detail_code = rawNode.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'unknown_node';\nconst workflow = wfName.replace(/[^A-Za-z0-9 ._\\-]/g, '_').slice(0, 80) || 'unknown_workflow';\nreturn [{ json: { kind: 'workflow_error', workflow, detail_code, execution_id: execId } }];"
+      }
+    },
+    {
+      "id": "a80e284d-af8d-44ad-8a59-b8325dea37a9",
+      "name": "Note 2 Notify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        60
+      ],
+      "parameters": {
+        "content": "## 2. Notify\nCalls `AOD-Alert` with `kind=workflow_error`, the workflow name, the normalised failing-node code and the execution id. One message per failed execution; a Slack failure throws.",
+        "height": 420,
+        "width": 420,
+        "color": 4
+      }
+    },
+    {
+      "id": "a2f304a0-85dd-4710-9c57-2bb26ba25d32",
+      "name": "CallAlert",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        840,
+        300
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "BuildWorkflowError",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildWorkflowError": {
+      "main": [
+        [
+          {
+            "node": "CallAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  }
+}

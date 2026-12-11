@@ -1,0 +1,1540 @@
+﻿{
+ "name": "Dental-Review-And-Referral-Router",
+ "nodes": [
+  {
+   "id": "wf5-note-1",
+   "name": "Note 1 Security & Dedupe",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    20,
+    60
+   ],
+   "parameters": {
+    "color": 3,
+    "content": "## 1. Security, Key & Dedupe\nHeader Auth `X-Booking-Secret` (`403` on mismatch); a missing or non-UUIDv4 `Idempotency-Key` returns `400 idempotency_key_required` before any read or write; then dedupes on `idempotency_key` (A5).",
+    "height": 580,
+    "width": 940
+   }
+  },
+  {
+   "id": "wf5-wh-1",
+   "name": "Webhook",
+   "webhookId": "aod-dental-portal-event-v1",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    80,
+    320
+   ],
+   "parameters": {
+    "httpMethod": "POST",
+    "options": {},
+    "path": "dental-portal-event",
+    "responseMode": "responseNode",
+    "authentication": "headerAuth"
+   }
+  },
+  {
+   "id": "wf5-dt-dedupe",
+   "name": "DedupeLookup",
+   "type": "n8n-nodes-base.dataTable",
+   "typeVersion": 1.1,
+   "alwaysOutputData": true,
+   "position": [
+    560,
+    300
+   ],
+   "parameters": {
+    "dataTableId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "qu2P9Qc2XLR4jdru"
+    },
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "idempotency_key",
+       "keyValue": "={{ $json.body.idempotency_key || $json.headers['idempotency-key'] || '' }}"
+      }
+     ]
+    },
+    "limit": 1,
+    "matchType": "allConditions",
+    "operation": "get"
+   }
+  },
+  {
+   "id": "wf5-if-dedupe",
+   "name": "IsDeduped",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 1,
+   "position": [
+    800,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "string": [
+      {
+       "operation": "isNotEmpty",
+       "value1": "={{ $json.id || '' }}"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "wf5-resp-dedupe",
+   "name": "RespondDeduped",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1040,
+    120
+   ],
+   "parameters": {
+    "options": {
+     "responseCode": 200
+    },
+    "respondWith": "json",
+    "responseBody": "{\"ok\":true,\"deduped\":true}"
+   }
+  },
+  {
+   "id": "wf5-code-val",
+   "name": "ValidatePortalPayload",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1040,
+    320
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: validates A1 portal-event payload (paid|dispute|review) without logging PII\nconst wh = $('Webhook').first().json || {};\nconst body = wh.body || {};\nconst headers = wh.headers || {};\n\nconst lid = String(body.lid || body.lead_id || '').trim();\nconst action = String(body.action || '').trim();\nconst idempotency_key = String(body.idempotency_key || headers['idempotency-key'] || '').trim();\nconst service_key = String(body.service_key || '').trim();\nconst amountCents = body.amountCents != null ? Number(body.amountCents) : 0;\nconst rating = body.rating != null ? Number(body.rating) : null;\n// Optional dispute note: whitespace-collapsed and capped here; only AlertDispute reads it, never the ledger.\nconst note = String(body.note || '').replace(/[\\r\\n\\t]+/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 300);\n\nconst validLid = /^aod_[a-z0-9]{6,12}$/.test(lid);\nconst validAction = action === 'paid' || action === 'dispute' || action === 'review';\nconst valid = Boolean(validLid && validAction);\n\nreturn [{\n  json: {\n    valid,\n    lid,\n    action,\n    idempotency_key,\n    service_key,\n    amountCents,\n    rating,\n    note,\n    manager_alert: action === 'review' && rating !== null && rating <= 3,\n  },\n}];"
+   }
+  },
+  {
+   "id": "wf5-if-val",
+   "name": "PayloadValid",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 1,
+   "position": [
+    1280,
+    320
+   ],
+   "parameters": {
+    "conditions": {
+     "boolean": [
+      {
+       "value1": "={{ $json.valid }}",
+       "value2": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "wf5-resp-400",
+   "name": "Respond400",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1520,
+    500
+   ],
+   "parameters": {
+    "options": {
+     "responseCode": 400
+    },
+    "respondWith": "json",
+    "responseBody": "{\"ok\":false,\"error\":\"invalid_payload\"}"
+   }
+  },
+  {
+   "id": "wf5-dt-lid",
+   "name": "LookupLedgerByLid",
+   "type": "n8n-nodes-base.dataTable",
+   "typeVersion": 1.1,
+   "alwaysOutputData": true,
+   "position": [
+    1520,
+    300
+   ],
+   "parameters": {
+    "dataTableId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "qu2P9Qc2XLR4jdru"
+    },
+    "filters": {
+     "conditions": [
+      {
+       "condition": "eq",
+       "keyName": "lead_id",
+       "keyValue": "={{ $json.lid }}"
+      }
+     ]
+    },
+    "limit": 10,
+    "matchType": "allConditions",
+    "operation": "get"
+   }
+  },
+  {
+   "id": "wf5-code-classify",
+   "name": "ClassifyAndRoute",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1760,
+    300
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: resolves the ledger row that owns the opportunity (never a deposit_chase_* chaser row) for lid, detects 404 unknown lid, an already-applied paid/dispute (A5 no-op 200) and an incomplete prior attempt (row last_error marker -> re-drive the idempotent GHL writes), and carries the row's own status/service_key so same-status patches stay legal\nconst req = $('ValidatePortalPayload').first().json;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.id && r.lead_id);\n\nif (rows.length === 0) {\n  return [{ json: { not_found: true, already_done: false, redrive: false, ...req } }];\n}\n\nconst recency = (r) => String(r.updated_at || r.created_at || '');\nconst idNum = (r) => { const n = Number(r.id); return Number.isFinite(n) ? n : 0; };\nconst byLatest = (a, b) => recency(b).localeCompare(recency(a)) || idNum(b) - idNum(a);\nconst isChaser = (r) => String(r.campaign_id || '').startsWith('deposit_chase_');\nconst hasOpp = (r) => String(r.ghl_opportunity_id || '').trim() !== '';\n// A WF4 tick can append a deposit_chase_* row with no opportunity id for the same lid, so latest-by-updated_at\n// would pick the chaser row. Prefer the row that actually carries the opportunity (intake/campaign row).\nconst ranked = rows.slice().sort(byLatest);\nconst row = ranked.find((r) => !isChaser(r) && hasOpp(r))\n  || ranked.find((r) => !isChaser(r))\n  || ranked[0];\nconst SERVICES = ['hygiene_recall', 'new_patient_exam', 'invisalign_consult', 'implant_consult', 'emergency_visit'];\nconst rowService = String(row.service_key || '');\nconst reqService = String(req.service_key || '');\nconst service_key = SERVICES.includes(rowService) ? rowService : (SERVICES.includes(reqService) ? reqService : '');\n// Write-ahead marker: set with the ledger write, cleared only after every GHL write (and the dispute alert) succeeded.\nconst MARKER = { paid: 'ghl_paid_write_failed', dispute: 'ghl_dispute_write_failed' };\nconst marker = MARKER[req.action] || '';\nconst redrive = marker !== '' && String(row.last_error || '') === marker;\nconst applied = req.action === 'paid' ? (row.status === 'paid' || row.deposit_status === 'paid')\n  : req.action === 'dispute' ? row.deposit_status === 'disputed' : false;\n\nconst out = {\n  not_found: false,\n  already_done: applied && !redrive,\n  redrive,\n  ...req,\n  lead_id: row.lead_id,\n  campaign_id: row.campaign_id,\n  ghl_contact_id: row.ghl_contact_id || '',\n  ghl_opportunity_id: row.ghl_opportunity_id || '',\n  referred_by: row.referred_by || '',\n  ledger_status: row.status,\n  status: req.action === 'paid' ? 'paid' : row.status,\n  deposit_status: req.action === 'paid' ? 'paid' : (req.action === 'dispute' ? 'disputed' : row.deposit_status),\n};\nif (req.action === 'paid') out.last_error = marker;\nif (service_key) out.service_key = service_key; else delete out.service_key;\n\nreturn [{ json: out }];"
+   }
+  },
+  {
+   "id": "wf5-if-404",
+   "name": "IsNotFound",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 1,
+   "position": [
+    2000,
+    300
+   ],
+   "parameters": {
+    "conditions": {
+     "boolean": [
+      {
+       "value1": "={{ $json.not_found }}",
+       "value2": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "wf5-resp-404",
+   "name": "Respond404",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    2240,
+    120
+   ],
+   "parameters": {
+    "options": {
+     "responseCode": 404
+    },
+    "respondWith": "json",
+    "responseBody": "{\"ok\":false,\"error\":\"not_found\"}"
+   }
+  },
+  {
+   "id": "wf5-if-paid-dup",
+   "name": "IsAlreadyApplied",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 1,
+   "position": [
+    2240,
+    320
+   ],
+   "parameters": {
+    "conditions": {
+     "boolean": [
+      {
+       "value1": "={{ $json.already_done }}",
+       "value2": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "wf5-if-action",
+   "name": "RouteAction",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 1,
+   "position": [
+    2480,
+    320
+   ],
+   "parameters": {
+    "conditions": {
+     "string": [
+      {
+       "operation": "equal",
+       "value1": "={{ $json.action }}",
+       "value2": "paid"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "wf5-ew-paid",
+   "name": "WriteLedgerPaid",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    2720,
+    200
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "cb1QcZ6LBQ1fqlDp"
+    }
+   }
+  },
+  {
+   "id": "wf5-http-ghl-paid",
+   "name": "GHLUpdatePaid",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "onError": "continueErrorOutput",
+   "position": [
+    3200,
+    200
+   ],
+   "parameters": {
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Version",
+       "value": "2021-07-28"
+      }
+     ]
+    },
+    "jsonBody": "={{ JSON.stringify({ customFields: [{ id: '9nb4KUG3bawQO1w9MZar', fieldValue: 'paid' }, { id: 'eEerr56dlDhcKEyao1kn', fieldValue: 'n8n' }] }) }}",
+    "method": "PUT",
+    "options": {
+     "timeout": 10000
+    },
+    "sendBody": true,
+    "sendHeaders": true,
+    "specifyBody": "json",
+    "url": "=https://services.leadconnectorhq.com/contacts/{{ $('ClassifyAndRoute').first().json.ghl_contact_id }}"
+   }
+  },
+  {
+   "id": "wf5-if-opp",
+   "name": "HasOppToConfirm",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 1,
+   "position": [
+    3440,
+    200
+   ],
+   "parameters": {
+    "conditions": {
+     "string": [
+      {
+       "operation": "isNotEmpty",
+       "value1": "={{ $('ClassifyAndRoute').first().json.ghl_opportunity_id || '' }}"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "wf5-http-ghl-opp",
+   "name": "GHLMoveOppConfirmed",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "onError": "continueErrorOutput",
+   "position": [
+    3680,
+    140
+   ],
+   "parameters": {
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Version",
+       "value": "2021-07-28"
+      }
+     ]
+    },
+    "jsonBody": "{\"pipelineStageId\":\"a4a82932-5a32-40b4-a353-d4086f46fe2d\"}",
+    "method": "PUT",
+    "options": {
+     "timeout": 10000
+    },
+    "sendBody": true,
+    "sendHeaders": true,
+    "specifyBody": "json",
+    "url": "=https://services.leadconnectorhq.com/opportunities/{{ $('ClassifyAndRoute').first().json.ghl_opportunity_id }}"
+   }
+  },
+  {
+   "id": "wf5-resp-paid",
+   "name": "RespondPaid",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    4400,
+    200
+   ],
+   "parameters": {
+    "options": {
+     "responseCode": 200
+    },
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ ok: true, action: 'paid', lid: $('ClassifyAndRoute').first().json.lid, status: 'paid', ghl_stage: 'Confirmed' }) }}"
+   }
+  },
+  {
+   "id": "wf5-if-disp",
+   "name": "RouteDisputeOrReview",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 1,
+   "position": [
+    2720,
+    440
+   ],
+   "parameters": {
+    "conditions": {
+     "string": [
+      {
+       "operation": "equal",
+       "value1": "={{ $json.action }}",
+       "value2": "dispute"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "wf5-http-ghl-disp",
+   "name": "GHLUpdateDispute",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "onError": "continueErrorOutput",
+   "position": [
+    3680,
+    440
+   ],
+   "parameters": {
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Version",
+       "value": "2021-07-28"
+      }
+     ]
+    },
+    "jsonBody": "={{ JSON.stringify({ customFields: [{ id: '9nb4KUG3bawQO1w9MZar', fieldValue: 'disputed' }, { id: 'eEerr56dlDhcKEyao1kn', fieldValue: 'n8n' }] }) }}",
+    "method": "PUT",
+    "options": {
+     "timeout": 10000
+    },
+    "sendBody": true,
+    "sendHeaders": true,
+    "specifyBody": "json",
+    "url": "=https://services.leadconnectorhq.com/contacts/{{ $('ClassifyAndRoute').first().json.ghl_contact_id }}"
+   }
+  },
+  {
+   "id": "wf5-http-tag-disp",
+   "name": "AddDisputeTag",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "onError": "continueErrorOutput",
+   "position": [
+    3920,
+    440
+   ],
+   "parameters": {
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Version",
+       "value": "2021-07-28"
+      }
+     ]
+    },
+    "jsonBody": "{\"tags\":[\"billing:dispute\",\"sync:n8n\"]}",
+    "method": "POST",
+    "options": {
+     "timeout": 10000
+    },
+    "sendBody": true,
+    "sendHeaders": true,
+    "specifyBody": "json",
+    "url": "=https://services.leadconnectorhq.com/contacts/{{ $('ClassifyAndRoute').first().json.ghl_contact_id }}/tags"
+   }
+  },
+  {
+   "id": "wf5-resp-disp",
+   "name": "RespondDispute",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    5120,
+    440
+   ],
+   "parameters": {
+    "options": {
+     "responseCode": 200
+    },
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ ok: true, action: 'dispute', lid: $('ClassifyAndRoute').first().json.lid, deposit_status: 'disputed' }) }}"
+   }
+  },
+  {
+   "id": "wf5-resp-rev",
+   "name": "RespondReview",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    3440,
+    800
+   ],
+   "parameters": {
+    "options": {
+     "responseCode": 200
+    },
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ ok: true, action: 'review', lid: $('ClassifyAndRoute').first().json.lid, rating: $('ClassifyAndRoute').first().json.rating, manager_alert: $('ClassifyAndRoute').first().json.manager_alert }) }}"
+   }
+  },
+  {
+   "id": "wf5-note-2",
+   "name": "Note 2 Validate & Lookup",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    1020,
+    60
+   ],
+   "parameters": {
+    "color": 5,
+    "content": "## 2. Validate & Lookup Ledger\nValidates `paid | dispute | review` payload (`400` if bad) and looks up the patient's latest row in `dental_revenue_ledger`.",
+    "height": 580,
+    "width": 920
+   }
+  },
+  {
+   "id": "wf5-note-3",
+   "name": "Note 3 Guards & Router",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    2000,
+    60
+   ],
+   "parameters": {
+    "color": 6,
+    "content": "## 3. 404 Guard & Action Router\nUnknown `lid` returns `404` (zero PII). An already-applied `paid`/`dispute` returns `200 deduped`; a row still carrying its `last_error` marker re-drives GHL instead. Routes to `paid`, `dispute`, or `review`.",
+    "height": 440,
+    "width": 640
+   }
+  },
+  {
+   "id": "wf5-note-4",
+   "name": "Note 4 Apply Action",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    2700,
+    60
+   ],
+   "parameters": {
+    "color": 4,
+    "content": "## 4. Apply Paid / Dispute / Review\n`paid` → I1 `paid` with write-ahead marker `last_error=ghl_paid_write_failed`, GHL `deposit_status=paid` + opp `Confirmed`, marker cleared. `dispute` → I1 same-status `deposit_status=disputed` + marker `ghl_dispute_write_failed`, GHL update + `billing:dispute`, Slack `dispute`, marker cleared. GHL failure → Slack `poll_failure` + `503`; the marker stays so a same-key retry re-drives GHL. `review` ≤3 → Slack `low_review`. A refused ledger write stops the branch (409/500).",
+    "height": 860,
+    "width": 2660
+   }
+  },
+  {
+   "id": "0e809fa9-a72b-4052-a23b-d42a083df44c",
+   "name": "LedgerPaidOk",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2960,
+    200
+   ],
+   "parameters": {
+    "options": {},
+    "conditions": {
+     "options": {
+      "version": 2,
+      "leftValue": "",
+      "caseSensitive": true,
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "c-paid-ok",
+       "leftValue": "={{ $json.ok }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "id": "f4d3a469-f6fb-4338-b444-9ceca534551d",
+   "name": "BuildDisputeLedger",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.5,
+   "position": [
+    2960,
+    440
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "a-disc-lead",
+       "name": "lead_id",
+       "type": "string",
+       "value": "={{ $('ClassifyAndRoute').first().json.lead_id }}"
+      },
+      {
+       "id": "a-disc-campaign",
+       "name": "campaign_id",
+       "type": "string",
+       "value": "={{ $('ClassifyAndRoute').first().json.campaign_id }}"
+      },
+      {
+       "id": "a-disc-status",
+       "name": "status",
+       "type": "string",
+       "value": "={{ $('ClassifyAndRoute').first().json.ledger_status }}"
+      },
+      {
+       "id": "a-disc-deposit",
+       "name": "deposit_status",
+       "type": "string",
+       "value": "disputed"
+      },
+      {
+       "id": "a-disc-marker",
+       "name": "last_error",
+       "type": "string",
+       "value": "ghl_dispute_write_failed"
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "6231bdb0-4622-4268-ba47-685f94c0eaf6",
+   "name": "WriteLedgerDisputed",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    3200,
+    440
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "cb1QcZ6LBQ1fqlDp"
+    },
+    "mode": "each",
+    "options": {}
+   }
+  },
+  {
+   "id": "0b603b5c-ef0b-4632-b752-a436912a3ebb",
+   "name": "LedgerDisputeOk",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    3440,
+    440
+   ],
+   "parameters": {
+    "options": {},
+    "conditions": {
+     "options": {
+      "version": 2,
+      "leftValue": "",
+      "caseSensitive": true,
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "c-disc-ok",
+       "leftValue": "={{ $json.ok }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "id": "3797e48d-fa5e-4617-84dc-e8669084722f",
+   "name": "AlertDispute",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.2,
+   "position": [
+    4400,
+    440
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "vJBp8M1pq6rs1sbm"
+    },
+    "mode": "each",
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "schema": [],
+     "value": {
+      "kind": "dispute",
+      "lid": "={{ $('ClassifyAndRoute').first().json.lid }}",
+      "workflow": "Dental-Review-And-Referral-Router",
+      "detail_code": "dispute",
+      "note": "={{ $('ClassifyAndRoute').first().json.note }}"
+     }
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "64055fbe-34df-4ed1-adf3-652e26c10b2e",
+   "name": "RespondDisputeRefused",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    3440,
+    620
+   ],
+   "parameters": {
+    "options": {
+     "responseCode": 409
+    },
+    "respondWith": "json",
+    "responseBody": "{\"ok\":false,\"error\":\"ledger_refused\"}"
+   }
+  },
+  {
+   "id": "1d72944e-62b5-41c3-917a-b61a8081b822",
+   "name": "RespondPaidFailed",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    2960,
+    620
+   ],
+   "parameters": {
+    "options": {
+     "responseCode": 500
+    },
+    "respondWith": "json",
+    "responseBody": "{\"ok\":false,\"error\":\"ledger_write_failed\"}"
+   }
+  },
+  {
+   "id": "d2ea70da-15e8-4d69-9f97-abc74e9a21fa",
+   "name": "IsLowReview",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    2960,
+    800
+   ],
+   "parameters": {
+    "options": {},
+    "conditions": {
+     "options": {
+      "version": 2,
+      "leftValue": "",
+      "caseSensitive": true,
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "c-low-review",
+       "leftValue": "={{ $('ClassifyAndRoute').first().json.manager_alert }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    }
+   }
+  },
+  {
+   "id": "0e809fa9-a72b-4052-a23b-d42a083df44d",
+   "name": "AlertLowReview",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.2,
+   "position": [
+    3200,
+    800
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "vJBp8M1pq6rs1sbm"
+    },
+    "mode": "each",
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "schema": [],
+     "value": {
+      "kind": "low_review",
+      "lid": "={{ $('ClassifyAndRoute').first().json.lid }}",
+      "workflow": "Dental-Review-And-Referral-Router",
+      "detail_code": "={{ 'rating_' + $('ClassifyAndRoute').first().json.rating }}"
+     }
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "fb9c4bdf-69fc-4498-ab45-eae66d70a5af",
+   "name": "DisputeAlertNeeded",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    4160,
+    440
+   ],
+   "parameters": {
+    "options": {},
+    "conditions": {
+     "options": {
+      "version": 2,
+      "leftValue": "",
+      "caseSensitive": true,
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "c-disc-changed",
+       "leftValue": "={{ $('WriteLedgerDisputed').first().json.result }}",
+       "rightValue": "patched",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      },
+      {
+       "id": "c-disc-redrive",
+       "leftValue": "={{ $('ClassifyAndRoute').first().json.redrive }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "or"
+    }
+   }
+  },
+  {
+   "id": "l10r-keygate",
+   "name": "KeyGate",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    320,
+    320
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "combinator": "and",
+     "conditions": [
+      {
+       "id": "c-l10r-key",
+       "leftValue": "={{ String($json.body?.['idempotency_key'] || $json.headers?.['idempotency-key'] || '').trim().toLowerCase() }}",
+       "rightValue": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+       "operator": {
+        "type": "string",
+        "operation": "regex",
+        "singleValue": false
+       }
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "l10r-respond400nokey",
+   "name": "Respond400NoKey",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    560,
+    500
+   ],
+   "parameters": {
+    "options": {
+     "responseCode": 400
+    },
+    "respondWith": "json",
+    "responseBody": "{\"ok\":false,\"error\":\"idempotency_key_required\"}"
+   }
+  },
+  {
+   "id": "l10r-alertghlwritefailed",
+   "name": "AlertGhlWriteFailed",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.2,
+   "position": [
+    3920,
+    620
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "vJBp8M1pq6rs1sbm"
+    },
+    "mode": "each",
+    "workflowInputs": {
+     "mappingMode": "defineBelow",
+     "schema": [],
+     "value": {
+      "kind": "poll_failure",
+      "lid": "={{ $('ClassifyAndRoute').first().json.lid }}",
+      "workflow": "Dental-Review-And-Referral-Router",
+      "detail_code": "={{ $('ClassifyAndRoute').first().json.action === 'paid' ? 'ghl_paid_write_failed' : 'ghl_dispute_write_failed' }}"
+     }
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "l10r-respondghlwritefailed",
+   "name": "RespondGhlWriteFailed",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    4160,
+    620
+   ],
+   "parameters": {
+    "options": {
+     "responseCode": 503
+    },
+    "respondWith": "json",
+    "responseBody": "{\"ok\":false,\"error\":\"ghl_write_failed\"}"
+   }
+  },
+  {
+   "id": "l10r-buildclearpaid",
+   "name": "BuildClearPaid",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.5,
+   "position": [
+    3920,
+    200
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "BuildClearPaid-lead_id",
+       "name": "lead_id",
+       "type": "string",
+       "value": "={{ $('ClassifyAndRoute').first().json.lead_id }}"
+      },
+      {
+       "id": "BuildClearPaid-campaign_id",
+       "name": "campaign_id",
+       "type": "string",
+       "value": "={{ $('ClassifyAndRoute').first().json.campaign_id }}"
+      },
+      {
+       "id": "BuildClearPaid-status",
+       "name": "status",
+       "type": "string",
+       "value": "paid"
+      },
+      {
+       "id": "BuildClearPaid-last_error",
+       "name": "last_error",
+       "type": "string",
+       "value": ""
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "l10r-clearpaidmarker",
+   "name": "ClearPaidMarker",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    4160,
+    200
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "cb1QcZ6LBQ1fqlDp"
+    },
+    "mode": "each",
+    "options": {}
+   }
+  },
+  {
+   "id": "l10r-buildcleardispute",
+   "name": "BuildClearDispute",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.5,
+   "position": [
+    4640,
+    440
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "BuildClearDispute-lead_id",
+       "name": "lead_id",
+       "type": "string",
+       "value": "={{ $('ClassifyAndRoute').first().json.lead_id }}"
+      },
+      {
+       "id": "BuildClearDispute-campaign_id",
+       "name": "campaign_id",
+       "type": "string",
+       "value": "={{ $('ClassifyAndRoute').first().json.campaign_id }}"
+      },
+      {
+       "id": "BuildClearDispute-status",
+       "name": "status",
+       "type": "string",
+       "value": "={{ $('ClassifyAndRoute').first().json.ledger_status }}"
+      },
+      {
+       "id": "BuildClearDispute-last_error",
+       "name": "last_error",
+       "type": "string",
+       "value": ""
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "l10r-cleardisputemarker",
+   "name": "ClearDisputeMarker",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    4880,
+    440
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "cb1QcZ6LBQ1fqlDp"
+    },
+    "mode": "each",
+    "options": {}
+   }
+  }
+ ],
+ "connections": {
+  "Webhook": {
+   "main": [
+    [
+     {
+      "node": "KeyGate",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "PayloadValid": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "LookupLedgerByLid",
+      "type": "main"
+     }
+    ],
+    [
+     {
+      "index": 0,
+      "node": "Respond400",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "IsNotFound": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "Respond404",
+      "type": "main"
+     }
+    ],
+    [
+     {
+      "index": 0,
+      "node": "IsAlreadyApplied",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "ValidatePortalPayload": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "PayloadValid",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "IsDeduped": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "RespondDeduped",
+      "type": "main"
+     }
+    ],
+    [
+     {
+      "index": 0,
+      "node": "ValidatePortalPayload",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "HasOppToConfirm": {
+   "main": [
+    [
+     {
+      "node": "GHLMoveOppConfirmed",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "BuildClearPaid",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "DedupeLookup": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "IsDeduped",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "GHLUpdatePaid": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "HasOppToConfirm",
+      "type": "main"
+     }
+    ],
+    [
+     {
+      "node": "AlertGhlWriteFailed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "RouteAction": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "WriteLedgerPaid",
+      "type": "main"
+     }
+    ],
+    [
+     {
+      "index": 0,
+      "node": "RouteDisputeOrReview",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "GHLUpdateDispute": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "AddDisputeTag",
+      "type": "main"
+     }
+    ],
+    [
+     {
+      "node": "AlertGhlWriteFailed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "RouteDisputeOrReview": {
+   "main": [
+    [
+     {
+      "node": "BuildDisputeLedger",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "IsLowReview",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "LookupLedgerByLid": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "ClassifyAndRoute",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "ClassifyAndRoute": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "IsNotFound",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "WriteLedgerPaid": {
+   "main": [
+    [
+     {
+      "node": "LedgerPaidOk",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "LedgerPaidOk": {
+   "main": [
+    [
+     {
+      "node": "GHLUpdatePaid",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "RespondPaidFailed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "GHLMoveOppConfirmed": {
+   "main": [
+    [
+     {
+      "node": "BuildClearPaid",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "AlertGhlWriteFailed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "BuildDisputeLedger": {
+   "main": [
+    [
+     {
+      "node": "WriteLedgerDisputed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "WriteLedgerDisputed": {
+   "main": [
+    [
+     {
+      "node": "LedgerDisputeOk",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "LedgerDisputeOk": {
+   "main": [
+    [
+     {
+      "node": "GHLUpdateDispute",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "RespondDisputeRefused",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "AlertDispute": {
+   "main": [
+    [
+     {
+      "node": "BuildClearDispute",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "IsLowReview": {
+   "main": [
+    [
+     {
+      "node": "AlertLowReview",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "RespondReview",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "AlertLowReview": {
+   "main": [
+    [
+     {
+      "node": "RespondReview",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "AddDisputeTag": {
+   "main": [
+    [
+     {
+      "node": "DisputeAlertNeeded",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "AlertGhlWriteFailed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "DisputeAlertNeeded": {
+   "main": [
+    [
+     {
+      "node": "AlertDispute",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "BuildClearDispute",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "KeyGate": {
+   "main": [
+    [
+     {
+      "node": "DedupeLookup",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond400NoKey",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "IsAlreadyApplied": {
+   "main": [
+    [
+     {
+      "index": 0,
+      "node": "RespondDeduped",
+      "type": "main"
+     }
+    ],
+    [
+     {
+      "index": 0,
+      "node": "RouteAction",
+      "type": "main"
+     }
+    ]
+   ]
+  },
+  "AlertGhlWriteFailed": {
+   "main": [
+    [
+     {
+      "node": "RespondGhlWriteFailed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "BuildClearPaid": {
+   "main": [
+    [
+     {
+      "node": "ClearPaidMarker",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "ClearPaidMarker": {
+   "main": [
+    [
+     {
+      "node": "RespondPaid",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "BuildClearDispute": {
+   "main": [
+    [
+     {
+      "node": "ClearDisputeMarker",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "ClearDisputeMarker": {
+   "main": [
+    [
+     {
+      "node": "RespondDispute",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "availableInMCP": true,
+  "errorWorkflow": "4d4oJCTufVPDgDg3",
+  "saveDataSuccessExecution": "none"
+ }
+}

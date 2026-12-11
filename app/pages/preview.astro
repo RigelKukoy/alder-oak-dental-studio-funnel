@@ -1,0 +1,237 @@
+---
+// Gate 2 review aid: full landing-page preview in the chosen O1 palette + F1 type (Erode / Satoshi),
+// driven only by theme.css tokens. Not the build-stage page; the build stage composes sections/ from the recipe.
+// Layout references (user, 2026-12-04, packs/alder-oak-dental-studio/inspiration/user-2026-12-04/):
+// hero = full-bleed photo, headline bottom-left, inline pill field + CTA bottom-right, hairline + local-time strip;
+// faq = dark card, title column left, accordion right; contact = rounded full-width media card, centred headline,
+// two pills; footer = address left / wordmark centre / phone right. Content spans 90vw.
+import "../globals.css";
+
+const services = [
+  { t: "6-Month Hygiene & Exam", d: "Due for a cleaning. Exam, polish and check-up in one visit.", p: "$195", n: "No deposit" },
+  { t: "New Patient Exam + 3D X-Ray", d: "First visit with imaging, a full chart and a plan you keep.", p: "$149", n: "$25 deposit due today", tag: "Most booked" },
+  { t: "Invisalign Clear Aligner Plan", d: "Consult with a full written plan and a clear monthly payment breakdown.", p: "From $4,800", n: "$50 deposit due today" },
+  { t: "Dental Implant Consultation", d: "Consult with imaging review and a fixed written quote.", p: "From $3,400", n: "$95 consult · $50 deposit" },
+  { t: "Same-Day Emergency Exam", d: "Pain, swelling or a broken tooth, seen today.", p: "$125", n: "$25 deposit due today" },
+];
+const faqs = [
+  ["What does a cleaning cost?", "The 6-month hygiene and exam is $195 with no deposit."],
+  ["What does the first visit cost?", "The new-patient exam with 3D X-ray is $149, with a $25 deposit due today."],
+  ["How much is Invisalign, and what is due today?", "Plans start at $4,800. The consult is $0 and the deposit due today is $50."],
+  ["How much is an implant consult, and what is due today?", "Consults start at $3,400. The consult fee is $95 and the deposit due today is $50."],
+  ["Can I be seen today for pain?", "The same-day emergency exam is $125 with a $25 deposit due today. Call (503) 555-0194 and we fit you into the next open window."],
+  ["Do you take my insurance?", "Delta Dental Premier, Cigna DPPO, Aetna Dental PPO, Guardian and MetLife. We do not bill Medicaid / OHP directly."],
+  ["What if I need to reschedule?", "Twice max, and deposits refund up to 24 hours before the visit. Call (503) 555-0194 to move a slot."],
+  ["Where are you, and when are you open?", "1214 NW Flanders St, Portland, OR 97209 (Pearl District). Mon–Fri 08:00–17:30, Sat 09:00–13:00, Sun closed. Step-free entry + elevator; paid garage at NW 12th + Flanders."],
+];
+const proof = [["4.9", "from 620 Google reviews (demo)"], ["10", "years in the Pearl District"], ["5", "insurers in network"], ["$0", "surprises — every price printed"]];
+---
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Preview — Alder & Oak Dental Studio</title>
+</head>
+<body class="pv">
+  <!-- HERO: full-bleed media, overlaid nav, headline bottom-left, inline pill CTA bottom-right, local-time strip -->
+  <section class="hero">
+    <div class="hero-media" role="img" aria-label="Photo placeholder: sunlit Pearl District treatment room"></div>
+    <header class="wrap nav">
+      <nav class="pills-nav"><a href="#services">Services <span class="new">Prices</span></a><a href="#about">About</a><a href="#faq">FAQ</a></nav>
+      <b class="logo">Alder <i>&</i> Oak</b>
+      <div class="nav-r"><a class="icon-pill" href="tel:+15035550194" aria-label="Call (503) 555-0194">☎</a><a class="btn light sm" href="#book">Book a visit</a></div>
+    </header>
+    <div class="wrap hero-body">
+      <div class="hero-copy">
+        <p class="badge">★ 4.9 from 620 Google reviews (demo)</p>
+        <h1>Downtown Portland dentist with prices on the page, not on the phone.</h1>
+      </div>
+      <form class="hero-form" onsubmit="return false">
+        <input aria-label="Phone number" placeholder="Your phone number" />
+        <button class="btn light">Book your visit</button>
+      </form>
+    </div>
+    <div class="wrap hero-strip">
+      <span>PEARL DISTRICT, PORTLAND <b>[ <span id="clock">--:--:--</span> ]</b></span>
+      <span>OPEN SATURDAYS <b>[ 09:00–13:00 ]</b></span>
+    </div>
+  </section>
+
+  <section class="wrap band" id="services">
+    <div class="head"><h2>What we do, what it costs, and what is due today.</h2><p>Five visits. Pick the one that fits and the form fills itself in.</p></div>
+    <div class="cards">
+      {services.map((s) => (
+        <article class="card">
+          {s.tag && <span class="chip">{s.tag}</span>}
+          <h3>{s.t}</h3><p>{s.d}</p>
+          <div class="price"><strong>{s.p}</strong><span>{s.n}</span></div>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <section class="wrap band split" id="about">
+    <div class="media tall" role="img" aria-label="Photo placeholder: founders"></div>
+    <div>
+      <h2>Two founders, one Pearl District studio, ten years.</h2>
+      <p class="lede">Dr. Elena Alder and Dr. Marcus Oak opened Alder & Oak in 2016 with one chair and a simple rule: print the price before anyone sits down. Ten years later the studio runs four operatories.</p>
+      <p class="muted">Hygiene visits run 60 minutes, new-patient visits 90, Invisalign consults 45, implant consults 60, emergency visits 30.</p>
+    </div>
+  </section>
+
+  <section class="wrap band">
+    <h2>Licensed, local, and priced in the open.</h2>
+    <div class="stats">{proof.map(([n, l]) => <div><strong>{n}</strong><span>{l}</span></div>)}</div>
+    <p class="fine">OR-DEN-DEMO-0419 · 1214 NW Flanders St · Step-free entry + elevator · Paid garage at NW 12th + Flanders</p>
+  </section>
+
+  <!-- FAQ: dark card, title column left, accordion right -->
+  <section class="wrap band-tight" id="faq">
+    <div class="faq">
+      <div class="faq-title">
+        <h2>Questions and answers</h2>
+        <p>Can't find the answer here?<br /><a href="tel:+15035550194">Call (503) 555-0194</a></p>
+      </div>
+      <div class="faq-list">
+        {faqs.map(([q, a], i) => <details open={i === 0}><summary>{q}<span class="chev" aria-hidden="true"></span></summary><p>{a}</p></details>)}
+      </div>
+    </div>
+  </section>
+
+  <!-- CONTACT: rounded full-width media card, centred headline, two pills, then the pill form -->
+  <section class="wrap band-tight" id="book">
+    <div class="contact">
+      <div class="contact-media" role="img" aria-label="Photo placeholder: close-up, calm clinical detail"></div>
+      <div class="contact-body">
+        <h2>Ready for your best smile?</h2>
+        <p class="caps">Cleanings, first visits, Invisalign, implants, or same-day pain.</p>
+        <div class="row"><a class="btn light" href="#slot">Request a slot</a><a class="btn ghost" href="tel:+15035550194">Call us</a></div>
+        <form id="slot" class="pills" onsubmit="return false">
+          <input aria-label="Name" placeholder="Name" /><input aria-label="Phone number" placeholder="Phone number" />
+          <textarea aria-label="Message" placeholder="Message" rows="2"></textarea>
+          <button aria-label="Send">→</button>
+        </form>
+        <p class="fine-c">We call to confirm. This form alone does not book the chair.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER: address left, wordmark centre, phone right -->
+  <footer class="wrap foot">
+    <div class="foot-l"><p>1214 NW Flanders St<br />Portland, OR 97209</p><p class="acc">Mon–Fri 08:00–17:30 · Sat 09:00–13:00</p></div>
+    <b class="wordmark">Alder <i>&</i> Oak</b>
+    <div class="foot-r"><p><a href="tel:+15035550194">(503) 555-0194</a><br />Licence OR-DEN-DEMO-0419</p><p class="acc">Portfolio demonstration · Non-PHI</p></div>
+  </footer>
+
+  <script>
+    const clock = document.getElementById("clock");
+    const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Los_Angeles", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+    const tick = () => clock && (clock.textContent = fmt.format(new Date()));
+    tick();
+    const timer = setInterval(tick, 1000);
+    addEventListener("pagehide", () => clearInterval(timer));
+  </script>
+</body>
+</html>
+
+<style is:global>
+  .pv { margin: 0; background: var(--color-ground-alabaster); color: var(--color-ink); font: 400 17px/1.6 var(--font-body); -webkit-font-smoothing: antialiased; }
+  .pv h1, .pv h2, .pv h3, .pv .logo, .pv .wordmark { font-family: var(--font-display); font-weight: var(--font-weight-medium); letter-spacing: -0.015em; margin: 0; }
+  .pv h2 { font-size: clamp(32px, 3.6vw, 56px); line-height: 1.06; max-width: 20ch; margin-bottom: 20px; }
+  .pv h3 { font-size: 23px; line-height: 1.2; }
+  .pv a { color: inherit; }
+  .wrap { width: min(90vw, var(--grid-max-width)); margin-inline: auto; }
+  .band { padding-block: calc(var(--space-section) * .75); border-top: 1px solid var(--color-hairline); }
+  .band-tight { padding-block: calc(var(--space-section) * .4); }
+  .logo { font-size: 26px; } .logo i, .wordmark i { color: var(--color-accent-sage); }
+  .lede { font-size: 19px; color: var(--color-text-muted); max-width: 52ch; margin: 24px 0 32px; }
+  .muted { color: var(--color-text-muted); }
+  .row { display: flex; gap: 14px; align-items: center; justify-content: center; }
+  .btn { display: inline-block; background: var(--color-brand-primary); color: #fff; border: 1px solid transparent; border-radius: var(--radius-pill); padding: 15px 28px; font: 500 16px/1 var(--font-body); text-decoration: none; cursor: pointer; }
+  .btn.light { background: var(--color-surface-raised); color: var(--color-accent-pine); }
+  .btn.light:hover { background: #fff; }
+  .btn.ghost { background: transparent; color: var(--color-text-on-dark); border-color: rgba(238,242,239,.6); }
+  .btn.ghost:hover { border-color: var(--color-text-on-dark); }
+  .btn.sm { padding: 11px 20px; font-size: 15px; }
+  :focus-visible { outline: 2px solid var(--color-accent-sage); outline-offset: 3px; }
+
+  /* HERO */
+  .hero { position: relative; min-height: 100svh; display: flex; flex-direction: column; color: var(--color-text-on-dark); overflow: hidden; }
+  .hero-media { position: absolute; inset: 0; background:
+      linear-gradient(180deg, rgba(19,26,21,.35) 0%, rgba(19,26,21,0) 30%, rgba(19,26,21,.15) 55%, rgba(19,26,21,.78) 100%),
+      radial-gradient(120% 90% at 70% 30%, #6f8a7a 0%, #3d5546 45%, var(--color-accent-pine) 100%); }
+  .hero > *:not(.hero-media) { position: relative; }
+  .nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding-block: 18px; }
+  .pills-nav { display: flex; gap: 6px; }
+  .pills-nav a { text-decoration: none; background: rgba(19,26,21,.35); backdrop-filter: blur(8px); border-radius: var(--radius-pill); padding: 8px 14px; font-size: 15px; font-weight: 500; }
+  .new { background: var(--color-accent-sage); color: var(--color-accent-pine); border-radius: var(--radius-pill); padding: 2px 8px; font-size: 12px; margin-left: 4px; }
+  .nav .logo { justify-self: center; }
+  .nav-r { justify-self: end; display: flex; gap: 8px; align-items: center; }
+  .icon-pill { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: rgba(19,26,21,.35); backdrop-filter: blur(8px); text-decoration: none; }
+  .hero-body { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; gap: 40px; padding-bottom: 36px; }
+  .badge { display: inline-flex; font-size: 15px; font-weight: 500; margin: 0 0 18px; opacity: .92; }
+  .hero h1 { font-size: clamp(44px, 5.4vw, 88px); line-height: 1.02; max-width: 17ch; }
+  .hero-form { display: flex; align-items: center; gap: 6px; background: rgba(19,26,21,.45); backdrop-filter: blur(10px); border-radius: var(--radius-pill); padding: 6px 6px 6px 22px; flex-shrink: 0; }
+  .hero-form input { background: transparent; border: 0; color: var(--color-text-on-dark); font: 400 17px var(--font-body); width: 220px; }
+  .hero-form input::placeholder { color: rgba(238,242,239,.7); }
+  .hero-form input:focus-visible { outline: none; }
+  .hero-form:focus-within { box-shadow: 0 0 0 2px var(--color-accent-sage); }
+  .hero-strip { display: flex; justify-content: space-between; border-top: 1px solid rgba(238,242,239,.35); padding-block: 18px 22px; font-size: 13px; font-weight: 500; letter-spacing: .06em; }
+  .hero-strip b { font-weight: 500; margin-left: 18px; font-variant-numeric: tabular-nums; }
+
+  /* SERVICES / ABOUT / PROOF */
+  .head { display: flex; justify-content: space-between; align-items: end; gap: 40px; margin-bottom: 48px; } .head p { color: var(--color-text-muted); max-width: 34ch; margin: 0; }
+  .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; }
+  .card { background: var(--color-surface-raised); border: 1px solid var(--color-hairline); border-radius: var(--radius-card); padding: 26px; display: flex; flex-direction: column; gap: 10px; }
+  .card p { color: var(--color-text-muted); margin: 0; flex: 1; font-size: 15px; }
+  .chip { align-self: flex-start; background: var(--color-surface-chip); border-radius: var(--radius-pill); padding: 5px 12px; font-size: 13px; font-weight: 500; color: var(--color-accent-pine); }
+  .price { display: flex; flex-direction: column; gap: 4px; padding-top: 16px; margin-top: 10px; border-top: 1px solid var(--color-hairline); }
+  .price strong { font: 500 26px/1 var(--font-display); color: var(--color-brand-primary); } .price span { font-size: 14px; color: var(--color-text-muted); }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--grid-gutter) * 2); align-items: center; }
+  .media { background: var(--color-placeholder); border-radius: var(--radius-media); }
+  .media.tall { aspect-ratio: 5/4; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin: 40px 0; }
+  .stats > div { border-top: 1px solid var(--color-hairline); padding-top: 20px; }
+  .stats strong { display: block; font: 500 72px/1 var(--font-display); color: var(--color-brand-primary); } .stats span { font-size: 15px; color: var(--color-text-muted); }
+  .fine { font-size: 14px; color: var(--color-text-muted); margin: 0; }
+
+  /* FAQ */
+  .faq { background: var(--color-surface-dark); color: var(--color-text-on-dark); border-radius: 36px; padding: clamp(40px, 6vw, 96px); display: grid; grid-template-columns: minmax(220px, 1fr) 2.2fr; gap: clamp(32px, 5vw, 96px); }
+  .faq-title h2 { font-size: clamp(40px, 4.4vw, 68px); line-height: 1.02; max-width: 8ch; }
+  .faq-title p { color: rgba(238,242,239,.7); font-size: 16px; } .faq-title a { color: var(--color-text-on-dark); text-underline-offset: 4px; }
+  .faq-list details { border-bottom: 1px solid rgba(238,242,239,.14); }
+  .faq-list summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 22px 0; font-size: 18px; font-weight: 500; }
+  .faq-list summary::-webkit-details-marker { display: none; }
+  .chev { width: 26px; height: 26px; flex-shrink: 0; border-radius: 7px; background: rgba(238,242,239,.1); position: relative; }
+  .chev::before { content: ""; position: absolute; inset: 0; margin: auto; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+  details[open] .chev { transform: rotate(180deg); }
+  .faq-list details p { margin: 0 0 24px; color: rgba(238,242,239,.7); max-width: 64ch; }
+
+  /* CONTACT */
+  .contact { position: relative; border-radius: 36px; overflow: hidden; min-height: 78svh; display: grid; place-items: center; color: var(--color-text-on-dark); text-align: center; }
+  .contact-media { position: absolute; inset: 0; background: radial-gradient(90% 120% at 30% 20%, #4f7a62 0%, var(--color-brand-primary) 45%, var(--color-accent-pine) 100%); }
+  .contact-body { position: relative; padding: 64px 24px; display: flex; flex-direction: column; align-items: center; }
+  .contact h2 { font-size: clamp(48px, 7vw, 120px); line-height: .98; max-width: 12ch; margin-bottom: 22px; }
+  .caps { text-transform: uppercase; letter-spacing: .1em; font-size: 14px; font-weight: 500; max-width: 36ch; margin: 0 0 30px; opacity: .9; }
+  .pills { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; width: min(640px, 80vw); margin-top: 36px; text-align: left; }
+  .pills input, .pills textarea { font: 400 17px var(--font-body); background: rgba(248,250,248,.96); border: 1px solid transparent; border-radius: var(--radius-pill); padding: 18px 24px; min-width: 0; color: var(--color-ink); }
+  .pills textarea { grid-column: 1 / 3; border-radius: 28px; resize: none; }
+  .pills button { grid-column: 3; grid-row: 1 / 3; width: 64px; border: 0; border-radius: var(--radius-pill); background: var(--color-accent-sage); color: var(--color-accent-pine); font-size: 24px; cursor: pointer; }
+  .fine-c { font-size: 14px; opacity: .75; margin: 16px 0 0; }
+
+  /* FOOTER */
+  .foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 24px; padding-block: 56px 64px; text-transform: uppercase; letter-spacing: .08em; font-size: 14px; font-weight: 500; color: var(--color-accent-pine); }
+  .foot p { margin: 0 0 14px; line-height: 1.7; } .foot a { text-decoration: none; }
+  .foot .acc { color: var(--color-brand-primary); opacity: .75; }
+  .foot-r { text-align: right; }
+  .wordmark { font-size: clamp(40px, 5vw, 76px); line-height: 1; text-transform: none; letter-spacing: -0.02em; color: var(--color-brand-primary); }
+
+  @media (max-width: 1200px) { .cards { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 900px) {
+    .hero-body { flex-direction: column; align-items: stretch; } .hero-form input { width: 100%; }
+    .pills-nav { display: none; } .nav { grid-template-columns: auto 1fr; } .nav .logo { justify-self: start; }
+    .split, .cards, .stats, .faq { grid-template-columns: 1fr; } .head { flex-direction: column; align-items: start; }
+    .foot { grid-template-columns: 1fr; text-align: left; } .foot-r { text-align: left; }
+  }
+</style>

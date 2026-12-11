@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "alder-oak-dental",
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "GHL_CALENDAR_BASE_URL": "https://api.leadconnectorhq.com/widget/booking/",
+    "GHL_CAL_SLUG_HYGIENE": "9WvjVsW2FpW4l0H5f1XE",
+    "GHL_CAL_SLUG_NEW_PATIENT": "aaXMG2tr11RaGjU1Ix49",
+    "GHL_CAL_SLUG_CONSULT": "DkEb04lZHulD5bIn83Hr",
+    "GHL_CAL_SLUG_EMERGENCY": "gJ7hOjySCIf6oxsbcHzy",
+    "N8N_WEBHOOK_BASE_URL": "https://your-n8n-host.example" // set to your n8n public URL
+  }
+}

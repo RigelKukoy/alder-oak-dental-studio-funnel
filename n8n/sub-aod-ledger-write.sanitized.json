@@ -1,0 +1,946 @@
+﻿{
+  "name": "AOD-Ledger-Write",
+  "nodes": [
+    {
+      "id": "trig-lw-1",
+      "name": "Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        80,
+        220
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "dt-get-1",
+      "name": "LookupLidRows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        320,
+        220
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "lead_id",
+              "keyValue": "={{ $json.lead_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "returnAll": true,
+        "operation": "get"
+      }
+    },
+    {
+      "id": "code-lw-1",
+      "name": "Decide",
+      "notesInFlow": true,
+      "notes": "Why Code: validation/normalization + C§6.2 + lid-level opt-out planning (single input item)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        220
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: field-level validation/normalization plus insert/update/patch/opt-out planning across the C§6 ledger seam; no native node expresses this policy\nconst triggers = $('Trigger').all();\nconst out = (o) => [{ json: o }];\nif (triggers.length !== 1) {\n  return out({ action: 'none', output: { ok: false, result: 'invalid_field', field: 'items', lead_id: null } });\n}\nconst req = triggers[0].json || {};\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.id);\nconst nowIso = new Date().toISOString();\n\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst CAMPAIGN = /^[a-z0-9_\\-]{3,64}$/;\nconst DEDUPE = /^[A-Za-z0-9_:.\\-]+$/;\nconst SEGMENTS = ['unaccepted_plan', 'overdue_recall', 'stale_inquiry', 'direct_intake', 'referral_credit'];\nconst SERVICES = ['hygiene_recall', 'new_patient_exam', 'invisalign_consult', 'implant_consult', 'emergency_visit'];\nconst STATUSES = ['pending', 'matched', 'sent', 'replied', 'booked', 'paid', 'opted_out', 'failed'];\nconst DEPOSITS = ['not_required', 'pending', 'paid', 'forfeited', 'disputed'];\nconst SENDERS = ['ghl_lc_email'];\nconst ALLOWED = {\n  __new__: ['pending', 'opted_out'],\n  pending: ['matched', 'booked', 'opted_out', 'failed'],\n  matched: ['sent', 'replied', 'booked', 'paid', 'opted_out', 'failed'],\n  sent: ['replied', 'booked', 'paid', 'opted_out'],\n  replied: ['booked', 'paid', 'opted_out'],\n  booked: ['paid', 'opted_out'],\n  paid: ['opted_out'],\n  opted_out: [],\n  failed: ['pending', 'opted_out'],\n};\n\nconst supplied = (v) => v !== undefined && v !== null;\nconst sentinel = (v) => v === 'null' || v === 'undefined';\nconst invalid = (field) => out({ action: 'none', output: { ok: false, result: 'invalid_field', field, lead_id: supplied(req.lead_id) ? req.lead_id : null } });\nconst resultOut = (o) => out({ action: 'none', output: o });\n\n// Integers accept only a decimal digit string (after String()), so \"0x10\", \"1e3\" and \"1.5\" are rejected.\nconst parseCount = (v, field, min, max) => {\n  const s = String(v);\n  if (!/^\\d+$/.test(s)) return { err: field };\n  const n = Number(s);\n  if (n < min || (max !== null && n > max)) return { err: field };\n  return { n };\n};\n\n// Validates and normalizes a fully merged ledger row (existing values + patch). Normalizable\n// legacy values (blank deposit_status/sender, non-ISO instants) are rewritten; anything else is refused.\nconst normalizeRow = (m) => {\n  const e = (field) => ({ ok: false, field });\n  for (const f of ['idempotency_key', 'ghl_contact_id', 'ghl_opportunity_id', 'appointment_id', 'last_error', 'event_dedupe_key', 'referred_by', 'segment', 'service_key', 'deposit_status', 'sender_of_record', 'created_at', 'updated_at', 'status', 'lead_id', 'campaign_id']) {\n    if (typeof m[f] !== 'string' || sentinel(m[f])) return e(f);\n  }\n  if (!STATUSES.includes(m.status)) return e('status');\n  if (m.segment !== '' && !SEGMENTS.includes(m.segment)) return e('segment');\n  if (m.service_key !== '' && !SERVICES.includes(m.service_key)) return e('service_key');\n  if (m.deposit_status === '') m.deposit_status = 'not_required';\n  if (!DEPOSITS.includes(m.deposit_status)) return e('deposit_status');\n  if (m.sender_of_record === '') m.sender_of_record = 'ghl_lc_email';\n  if (!SENDERS.includes(m.sender_of_record)) return e('sender_of_record');\n  if (m.referred_by !== '' && !LID.test(m.referred_by)) return e('referred_by');\n  if (m.event_dedupe_key !== '' && (m.event_dedupe_key.length > 200 || !DEDUPE.test(m.event_dedupe_key))) return e('event_dedupe_key');\n  if (m.last_error.length > 500) return e('last_error');\n  if (m.appointment_start_utc !== '') {\n    const d = new Date(m.appointment_start_utc);\n    if (Number.isNaN(d.getTime())) return e('appointment_start_utc');\n    m.appointment_start_utc = d.toISOString();\n  }\n  for (const f of ['created_at', 'updated_at']) {\n    const d = new Date(m[f]);\n    if (Number.isNaN(d.getTime())) return e(f);\n    m[f] = d.toISOString();\n  }\n  const ranges = { deposit_cents: [0, null], price_cents: [0, null], noshow_risk_score: [0, 100], reschedule_count: [0, 2], referral_credit_cents: [0, 7500] };\n  for (const f of Object.keys(ranges)) {\n    const p = parseCount(m[f], f, ranges[f][0], ranges[f][1]);\n    if (p.err) return e(p.err);\n    if (f === 'referral_credit_cents' && p.n !== 0 && p.n !== 7500) return e(f);\n    m[f] = p.n;\n  }\n  return { ok: true, row: m };\n};\n\nconst op = supplied(req.op) && req.op !== '' ? req.op : 'transition';\nif (!['transition', 'insert_if_absent', 'opt_out_lead'].includes(op)) return invalid('op');\n\nconst lead = req.lead_id;\nif (typeof lead !== 'string' || !LID.test(lead)) return invalid('lead_id');\n\nconst isOptOut = op === 'opt_out_lead';\nconst campaign = req.campaign_id;\nif (!isOptOut && (typeof campaign !== 'string' || !CAMPAIGN.test(campaign))) return invalid('campaign_id');\n\nconst norm = {};\nif (supplied(req.idempotency_key) && req.idempotency_key !== '') {\n  if (typeof req.idempotency_key !== 'string' || sentinel(req.idempotency_key)) return invalid('idempotency_key');\n  norm.idempotency_key = req.idempotency_key;\n}\nif (supplied(req.sender_of_record) && req.sender_of_record !== '') {\n  if (typeof req.sender_of_record !== 'string' || !SENDERS.includes(req.sender_of_record)) return invalid('sender_of_record');\n  norm.sender_of_record = req.sender_of_record;\n}\nfor (const f of ['ghl_contact_id', 'ghl_opportunity_id', 'appointment_id']) {\n  if (!supplied(req[f])) continue;\n  if (typeof req[f] !== 'string' || sentinel(req[f])) return invalid(f);\n  norm[f] = req[f];\n}\nfor (const pair of [['segment', SEGMENTS], ['service_key', SERVICES], ['deposit_status', DEPOSITS]]) {\n  const f = pair[0];\n  if (!supplied(req[f])) continue;\n  // O-D5/O-D8: an opt-out is never refused for a bookkeeping field; on opt_out_lead a non-enum segment or service_key\n  // (\"\" included) is treated as absent (a zero-row insert then writes direct_intake / \"\"). referral_credit is an enum\n  // value and stays refused. Every other op still validates both fields here and requires them in insertRow (rule 1).\n  if ((f === 'segment' || f === 'service_key') && isOptOut && !pair[1].includes(req[f])) continue;\n  if (typeof req[f] !== 'string' || !pair[1].includes(req[f])) return invalid(f);\n  norm[f] = req[f];\n}\nif (supplied(req.referred_by) && req.referred_by !== '') {\n  if (typeof req.referred_by !== 'string' || sentinel(req.referred_by) || !LID.test(req.referred_by)) return invalid('referred_by');\n  norm.referred_by = req.referred_by;\n} else if (req.referred_by === '') {\n  norm.referred_by = '';\n}\nif (supplied(req.appointment_start_utc)) {\n  const v = req.appointment_start_utc;\n  if (typeof v !== 'string' || sentinel(v)) return invalid('appointment_start_utc');\n  if (v === '') {\n    norm.appointment_start_utc = '';\n  } else {\n    const d = new Date(v);\n    if (Number.isNaN(d.getTime())) return invalid('appointment_start_utc');\n    norm.appointment_start_utc = d.toISOString();\n  }\n}\nif (supplied(req.last_error)) {\n  if (typeof req.last_error !== 'string' || sentinel(req.last_error) || req.last_error.length > 500) return invalid('last_error');\n  norm.last_error = req.last_error;\n}\nif (supplied(req.event_dedupe_key) && req.event_dedupe_key !== '') {\n  const k = req.event_dedupe_key;\n  if (typeof k !== 'string' || sentinel(k) || k.length > 200 || !DEDUPE.test(k)) return invalid('event_dedupe_key');\n  norm.event_dedupe_key = k;\n}\nfor (const f of ['deposit_cents', 'price_cents', 'noshow_risk_score', 'reschedule_count', 'referral_credit_cents']) {\n  if (!supplied(req[f])) continue;\n  const max = f === 'noshow_risk_score' ? 100 : f === 'reschedule_count' ? 2 : f === 'referral_credit_cents' ? 7500 : null;\n  const p = parseCount(req[f], f, 0, max);\n  if (p.err) return invalid(f);\n  if (f === 'referral_credit_cents' && p.n !== 0 && p.n !== 7500) return invalid(f);\n  norm[f] = p.n;\n}\n// Addendum 4 C2: a credit row is (lead_id = referrer, campaign_id = ref_credit_<referred lid>), referred_by = that\n// referred lid, referral_credit_cents = 7500; no self-credit, and a ref_credit_* campaign carries only credit rows.\n// Opt-out zero-row inserts ignore campaign_id, so for them referral_credit never matches and stays refused.\nconst REF_CREDIT = /^ref_credit_(aod_[a-z0-9]{6,12})$/;\nconst creditGuard = (segment) => {\n  const creditCampaign = !isOptOut && campaign.startsWith('ref_credit_');\n  if (segment !== 'referral_credit') return creditCampaign ? invalid('segment') : null;\n  const m = creditCampaign ? REF_CREDIT.exec(campaign) : null;\n  if (!m || m[1] === lead) return invalid('segment');\n  if (norm.referred_by !== m[1]) return invalid('referred_by');\n  if (norm.referral_credit_cents !== 7500) return invalid('referral_credit_cents');\n  return null;\n};\nconst creditRefusal = supplied(req.segment) ? creditGuard(req.segment) : null;\nif (creditRefusal) return creditRefusal;\n\nconst lidOptOut = rows.some((r) => r.status === 'opted_out');\n// N3: duplicates can exist briefly (insert race); the canonical row is always the lowest id.\nconst existing = isOptOut ? null : rows.filter((r) => r.campaign_id === campaign).reduce((m, r) => (m === null || Number(r.id) < Number(m.id) ? r : m), null);\n\nconst insertRow = (target, outputResult) => {\n  const segment = norm.segment || '';\n  const service = norm.service_key || '';\n  if (!segment || !SEGMENTS.includes(segment)) return invalid('segment');\n  const creditRefused = creditGuard(segment);\n  if (creditRefused) return creditRefused;\n  if (!service || !SERVICES.includes(service)) return invalid('service_key');\n  const candidate = {\n    lead_id: lead,\n    campaign_id: campaign,\n    idempotency_key: norm.idempotency_key || lead + ':' + campaign,\n    ghl_contact_id: norm.ghl_contact_id || '',\n    ghl_opportunity_id: norm.ghl_opportunity_id || '',\n    sender_of_record: norm.sender_of_record || 'ghl_lc_email',\n    segment: segment,\n    service_key: service,\n    status: target,\n    deposit_status: norm.deposit_status || 'not_required',\n    deposit_cents: norm.deposit_cents === undefined ? 0 : norm.deposit_cents,\n    price_cents: norm.price_cents === undefined ? 0 : norm.price_cents,\n    noshow_risk_score: norm.noshow_risk_score === undefined ? 0 : norm.noshow_risk_score,\n    reschedule_count: norm.reschedule_count === undefined ? 0 : norm.reschedule_count,\n    appointment_id: norm.appointment_id || '',\n    appointment_start_utc: norm.appointment_start_utc || '',\n    referred_by: norm.referred_by || '',\n    referral_credit_cents: norm.referral_credit_cents === undefined ? 0 : norm.referral_credit_cents,\n    last_error: norm.last_error || '',\n    event_dedupe_key: norm.event_dedupe_key || '',\n    created_at: nowIso,\n    updated_at: nowIso,\n  };\n  const v = normalizeRow(candidate);\n  if (!v.ok) return invalid(v.field);\n  const output = { ok: true, result: outputResult, lead_id: lead, campaign_id: campaign, status: target };\n  if (outputResult === 'opted_out_rows') output.rows_updated = 1;\n  return out({ action: 'insert', row: v.row, output: output });\n};\n\nconst updateRow = (base, target, actionName) => {\n  const pick = (f, fallback) => (norm[f] !== undefined ? norm[f] : fallback);\n  const candidate = {\n    lead_id: lead,\n    campaign_id: campaign,\n    idempotency_key: base.idempotency_key || '',\n    ghl_contact_id: pick('ghl_contact_id', base.ghl_contact_id || ''),\n    ghl_opportunity_id: pick('ghl_opportunity_id', base.ghl_opportunity_id || ''),\n    sender_of_record: pick('sender_of_record', base.sender_of_record || ''),\n    segment: pick('segment', base.segment || ''),\n    service_key: pick('service_key', base.service_key || ''),\n    status: target,\n    deposit_status: pick('deposit_status', base.deposit_status || ''),\n    deposit_cents: pick('deposit_cents', base.deposit_cents === undefined || base.deposit_cents === null ? 0 : base.deposit_cents),\n    price_cents: pick('price_cents', base.price_cents === undefined || base.price_cents === null ? 0 : base.price_cents),\n    noshow_risk_score: pick('noshow_risk_score', base.noshow_risk_score === undefined || base.noshow_risk_score === null ? 0 : base.noshow_risk_score),\n    reschedule_count: pick('reschedule_count', base.reschedule_count === undefined || base.reschedule_count === null ? 0 : base.reschedule_count),\n    appointment_id: pick('appointment_id', base.appointment_id || ''),\n    appointment_start_utc: pick('appointment_start_utc', base.appointment_start_utc || ''),\n    referred_by: pick('referred_by', base.referred_by || ''),\n    referral_credit_cents: pick('referral_credit_cents', base.referral_credit_cents === undefined || base.referral_credit_cents === null ? 0 : base.referral_credit_cents),\n    last_error: pick('last_error', base.last_error || ''),\n    event_dedupe_key: pick('event_dedupe_key', base.event_dedupe_key || ''),\n    created_at: base.created_at || nowIso,\n    updated_at: nowIso,\n  };\n  const v = normalizeRow(candidate);\n  if (!v.ok) return invalid(v.field);\n  return out({\n    action: 'update',\n    id: base.id,\n    from: base.status,\n    row: v.row,\n    output: { ok: true, result: actionName, lead_id: lead, campaign_id: campaign, status: target },\n  });\n};\n\nif (op === 'opt_out_lead') {\n  if (rows.length === 0) {\n    const segment = norm.segment || 'direct_intake';\n    // O-D8: the global_opt_out marker is the only row allowed an empty service_key (an opt-out is not a service; never invent one).\n    const service = norm.service_key || '';\n    if (segment === 'referral_credit') return invalid('segment');\n    const candidate = {\n      lead_id: lead,\n      campaign_id: 'global_opt_out',\n      idempotency_key: norm.idempotency_key || lead + ':global_opt_out',\n      ghl_contact_id: norm.ghl_contact_id || '',\n      ghl_opportunity_id: '',\n      sender_of_record: norm.sender_of_record || 'ghl_lc_email',\n      segment: segment,\n      service_key: service,\n      status: 'opted_out',\n      deposit_status: norm.deposit_status || 'not_required',\n      deposit_cents: norm.deposit_cents === undefined ? 0 : norm.deposit_cents,\n      price_cents: norm.price_cents === undefined ? 0 : norm.price_cents,\n      noshow_risk_score: 0,\n      reschedule_count: 0,\n      appointment_id: '',\n      appointment_start_utc: '',\n      referred_by: norm.referred_by || '',\n      referral_credit_cents: 0,\n      last_error: '',\n      event_dedupe_key: norm.event_dedupe_key || '',\n      created_at: nowIso,\n      updated_at: nowIso,\n    };\n    const v = normalizeRow(candidate);\n    if (!v.ok) return invalid(v.field);\n    return out({ action: 'opt_out_insert', row: v.row, output: { ok: true, result: 'opted_out_rows', rows_updated: 1, lead_id: lead } });\n  }\n  return out({ action: 'opt_out_rows', filters: { lead_id: lead }, update: { status: 'opted_out', updated_at: nowIso }, output: { ok: true, result: 'opted_out_rows', lead_id: lead } });\n}\n\nif (!supplied(req.status) || typeof req.status !== 'string' || !STATUSES.includes(req.status)) return invalid('status');\nconst target = req.status;\n\nif (op === 'insert_if_absent' && existing) {\n  return resultOut({ ok: true, result: 'skipped_existing', id: existing.id, lead_id: lead, campaign_id: campaign, status: existing.status });\n}\n\nconst isSendTarget = ['pending', 'matched', 'sent'].includes(target);\n\n// Rule 6 runs before the event_dedupe_key no-op for send targets (S4): an opted-out lead is refused,\n// not silently reported as a duplicate no-op.\nif (existing && isSendTarget && lidOptOut) {\n  return resultOut({ ok: false, result: 'refused_opted_out', lead_id: lead, campaign_id: campaign });\n}\n\nif (existing && norm.event_dedupe_key !== undefined) {\n  const stored = existing.event_dedupe_key || '';\n  if (norm.event_dedupe_key === stored) {\n    return resultOut({ ok: true, result: 'noop', id: existing.id, lead_id: lead, campaign_id: campaign, status: existing.status });\n  }\n}\n\nif (!existing) {\n  if (!ALLOWED.__new__.includes(target)) return resultOut({ ok: false, result: 'illegal_transition', from: null, lead_id: lead, campaign_id: campaign });\n  if (isSendTarget && lidOptOut) return resultOut({ ok: false, result: 'refused_opted_out', lead_id: lead, campaign_id: campaign });\n  return insertRow(target, 'inserted');\n}\n\nconst from = existing.status;\nif (from === target) {\n  const patchFields = ['deposit_status', 'appointment_id', 'appointment_start_utc', 'ghl_contact_id', 'ghl_opportunity_id', 'reschedule_count', 'last_error'];\n  const differs = (f) => {\n    if (norm[f] === undefined) return false;\n    if (f === 'appointment_start_utc') {\n      let b = existing[f] === undefined || existing[f] === null ? '' : existing[f];\n      if (b !== '') {\n        const d = new Date(b);\n        if (!Number.isNaN(d.getTime())) b = d.toISOString();\n      }\n      return norm[f] !== b;\n    }\n    const a = norm[f] === null ? '' : norm[f];\n    const b = existing[f] === undefined || existing[f] === null ? '' : existing[f];\n    return String(a) !== String(b);\n  };\n  let changed = patchFields.some(differs);\n  if (norm.event_dedupe_key !== undefined) {\n    const stored = existing.event_dedupe_key || '';\n    if (norm.event_dedupe_key !== stored) changed = true;\n  }\n  // A bare re-transition to `sent` means another execution already sent: ok:false so the caller never adds a second send tag (same rule as a lost CAS).\n  if (!changed && from === 'sent') return resultOut({ ok: false, result: 'skipped_existing', id: existing.id, lead_id: lead, campaign_id: campaign, status: from });\n  if (!changed) return resultOut({ ok: true, result: 'noop', id: existing.id, lead_id: lead, campaign_id: campaign, status: from });\n  return updateRow(existing, from, 'patched');\n}\n\nif (!(ALLOWED[from] || []).includes(target)) return resultOut({ ok: false, result: 'illegal_transition', from: from, lead_id: lead, campaign_id: campaign });\nreturn updateRow(existing, target, 'updated');\n"
+      }
+    },
+    {
+      "id": "sw-route-1",
+      "name": "Route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1240,
+        220
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "outputKey": "insert",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "3c37bc20-cd35-439c-b2e5-28cbd36d3977",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "insert"
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "update",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "e563aa0d-e7b4-4b09-a239-4776e0a84cc7",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "update"
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "patch",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "11b51838-cf2a-434d-8f54-b7df1ecfe47b",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "patch"
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "opt_out_rows",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "82d7804a-0085-4092-96c1-fab7c6f98002",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "opt_out_rows"
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "opt_out_insert",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "99bc8a0f-8d62-48dc-a059-2d67999ad392",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "opt_out_insert"
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "none",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "76a120b3-0954-488d-acd3-62289e806881",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "none"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dt-ins-1",
+      "name": "InsertRow",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1720,
+        180
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [],
+          "value": {
+            "appointment_id": "={{ $json.row.appointment_id }}",
+            "appointment_start_utc": "={{ $json.row.appointment_start_utc }}",
+            "campaign_id": "={{ $json.row.campaign_id }}",
+            "created_at": "={{ $json.row.created_at }}",
+            "deposit_cents": "={{ $json.row.deposit_cents }}",
+            "deposit_status": "={{ $json.row.deposit_status }}",
+            "event_dedupe_key": "={{ $json.row.event_dedupe_key }}",
+            "ghl_contact_id": "={{ $json.row.ghl_contact_id }}",
+            "ghl_opportunity_id": "={{ $json.row.ghl_opportunity_id }}",
+            "idempotency_key": "={{ $json.row.idempotency_key }}",
+            "last_error": "={{ $json.row.last_error }}",
+            "lead_id": "={{ $json.row.lead_id }}",
+            "noshow_risk_score": "={{ $json.row.noshow_risk_score }}",
+            "price_cents": "={{ $json.row.price_cents }}",
+            "referral_credit_cents": "={{ $json.row.referral_credit_cents }}",
+            "referred_by": "={{ $json.row.referred_by }}",
+            "reschedule_count": "={{ $json.row.reschedule_count }}",
+            "segment": "={{ $json.row.segment }}",
+            "sender_of_record": "={{ $json.row.sender_of_record }}",
+            "service_key": "={{ $json.row.service_key }}",
+            "status": "={{ $json.row.status }}",
+            "updated_at": "={{ $json.row.updated_at }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "operation": "insert"
+      }
+    },
+    {
+      "id": "dt-upd-1",
+      "name": "UpdateRow",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        1720,
+        360
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [],
+          "value": {
+            "appointment_id": "={{ $json.row.appointment_id }}",
+            "appointment_start_utc": "={{ $json.row.appointment_start_utc }}",
+            "campaign_id": "={{ $json.row.campaign_id }}",
+            "created_at": "={{ $json.row.created_at }}",
+            "deposit_cents": "={{ $json.row.deposit_cents }}",
+            "deposit_status": "={{ $json.row.deposit_status }}",
+            "event_dedupe_key": "={{ $json.row.event_dedupe_key }}",
+            "ghl_contact_id": "={{ $json.row.ghl_contact_id }}",
+            "ghl_opportunity_id": "={{ $json.row.ghl_opportunity_id }}",
+            "idempotency_key": "={{ $json.row.idempotency_key }}",
+            "last_error": "={{ $json.row.last_error }}",
+            "lead_id": "={{ $json.row.lead_id }}",
+            "noshow_risk_score": "={{ $json.row.noshow_risk_score }}",
+            "price_cents": "={{ $json.row.price_cents }}",
+            "referral_credit_cents": "={{ $json.row.referral_credit_cents }}",
+            "referred_by": "={{ $json.row.referred_by }}",
+            "reschedule_count": "={{ $json.row.reschedule_count }}",
+            "segment": "={{ $json.row.segment }}",
+            "sender_of_record": "={{ $json.row.sender_of_record }}",
+            "service_key": "={{ $json.row.service_key }}",
+            "status": "={{ $json.row.status }}",
+            "updated_at": "={{ $json.row.updated_at }}"
+          }
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "={{ $json.from }}"
+            },
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.lead_id }}"
+            },
+            {
+              "keyName": "campaign_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row.campaign_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "update"
+      }
+    },
+    {
+      "id": "dt-upd-2",
+      "name": "UpdateOptOutRows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        1720,
+        540
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [],
+          "value": {
+            "status": "={{ $json.update.status }}",
+            "updated_at": "={{ $json.update.updated_at }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "lead_id",
+              "keyValue": "={{ $json.filters.lead_id }}"
+            },
+            {
+              "condition": "neq",
+              "keyName": "status",
+              "keyValue": "opted_out"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "update"
+      }
+    },
+    {
+      "id": "noop-1",
+      "name": "ReturnEarly",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1240,
+        520
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "code-ret-1",
+      "name": "BuildResult",
+      "notesInFlow": true,
+      "notes": "Why Code: normalize every route to the frozen I1 output shape",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4140,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one stable I1 output item per call; picks the resolver for the planned action so the result never depends on which branch ran last\nconst plan = $('Decide').first().json;\nconst counted = () => $input.all().filter((i) => i.json && i.json.id !== undefined).length;\nif (plan.action === 'insert' || plan.action === 'opt_out_insert') {\n  const o = Object.assign({}, $('ResolveInsert').first().json.output);\n  if (plan.action === 'opt_out_insert') o.rows_updated = (o.rows_updated || 0) + counted();\n  return [{ json: o }];\n}\nif (plan.action === 'update') return [{ json: $('ResolveUpdate').first().json.output }];\nconst o = Object.assign({}, plan.output);\nif (plan.action === 'opt_out_rows') o.rows_updated = counted();\nreturn [{ json: o }];\n"
+      }
+    },
+    {
+      "id": "note-lw-1",
+      "name": "Stage 1 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        60
+      ],
+      "parameters": {
+        "color": 5,
+        "width": 520,
+        "height": 420,
+        "content": "## 1. Read Ledger Rows\nLoads every row for `lead_id` so the same read drives the `(lead_id, campaign_id)` lookup and the lid-level opt-out check. A Data Table read failure throws to AOD-Error-Alert; business refusals never throw."
+      }
+    },
+    {
+      "id": "note-lw-2",
+      "name": "Stage 2 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        60
+      ],
+      "parameters": {
+        "color": 5,
+        "width": 520,
+        "height": 420,
+        "content": "## 2. Validate & Plan\nRejects any call with more than one input item (`invalid_field items`). Validates and normalizes every write (Lid, campaign id, enums, integers, UtcIso, sentinels), applies the C§6.2 state machine and the lid-level opt-out rule, then returns one plan. Invalid input returns `invalid_field` with no write."
+      }
+    },
+    {
+      "id": "note-lw-3",
+      "name": "Stage 3 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        60
+      ],
+      "parameters": {
+        "color": 6,
+        "width": 420,
+        "height": 560,
+        "content": "## 3. Route\nThe plan goes to insert, update, patch, bulk opt-out, or a no-write result. A refusal or `invalid_field` takes the no-write route, so the caller always receives one output item."
+      }
+    },
+    {
+      "id": "note-lw-4",
+      "name": "Stage 4 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        60
+      ],
+      "parameters": {
+        "color": 4,
+        "width": 880,
+        "height": 980,
+        "content": "## 4. Write Ledger\nWrites one row (insert), one row under a compare-and-set filter `id + status = from` (update/patch), or the lid's non-terminal opt-out rows. A Data Table failure throws (infrastructure); refusals and illegal transitions were already answered without a write."
+      }
+    },
+    {
+      "id": "0921e335-66fa-49c4-a603-8112e04608ad",
+      "name": "ReReadAfterInsert",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        2700,
+        180
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.row.lead_id }}"
+            },
+            {
+              "keyName": "campaign_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.row.campaign_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "returnAll": true,
+        "operation": "get"
+      }
+    },
+    {
+      "id": "fb53c7c7-7e04-4544-bff4-f6ea0d615791",
+      "name": "ResolveInsert",
+      "notesInFlow": true,
+      "notes": "Why Code: post-insert duplicate reconciliation (keep lowest id)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2980,
+        180
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: post-insert duplicate reconciliation for Decide's own (lead_id, campaign_id); the lowest id survives and DeleteDup removes only higher ids in that scope\nconst plan = $('Decide').first().json;\nconst lead = plan.row.lead_id;\nconst camp = plan.row.campaign_id;\nconst ownId = ($('InsertRow').first().json || {}).id;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.id !== undefined && r.lead_id === lead && r.campaign_id === camp);\nconst keepRow = rows.reduce((m, r) => (m === null || Number(r.id) < Number(m.id) ? r : m), null);\nconst keepId = keepRow ? Number(keepRow.id) : Number(ownId);\nlet output;\nif (ownId !== undefined && Number(ownId) === keepId) {\n  output = Object.assign({}, plan.output, { id: keepId });\n} else if (plan.action === 'opt_out_insert') {\n  output = { ok: true, result: 'opted_out_rows', rows_updated: 0, lead_id: lead };\n} else {\n  output = { ok: true, result: 'skipped_existing', id: keepId, lead_id: lead, campaign_id: camp, status: keepRow ? keepRow.status : plan.output.status };\n}\nreturn [{ json: { output: output, keepId: keepId } }];\n"
+      }
+    },
+    {
+      "id": "ff58ca04-ba26-4505-bf88-f272c916ffb8",
+      "name": "DeleteDup",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        3260,
+        180
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.row.lead_id }}"
+            },
+            {
+              "keyName": "campaign_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.row.campaign_id }}"
+            },
+            {
+              "keyName": "id",
+              "condition": "gt",
+              "keyValue": "={{ $json.keepId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "deleteRows"
+      }
+    },
+    {
+      "id": "1f5b516a-49dc-4445-b9f8-13370eebefe1",
+      "name": "ReReadAfterUpdate",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        2700,
+        420
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.id }}"
+            },
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.row.lead_id }}"
+            },
+            {
+              "keyName": "campaign_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.row.campaign_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "returnAll": false,
+        "operation": "get"
+      }
+    },
+    {
+      "id": "f322aa7a-c936-44b4-8ed9-f2ad3008d901",
+      "name": "ResolveUpdate",
+      "notesInFlow": true,
+      "notes": "Why Code: compare-and-set outcome from the post-write re-read",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2980,
+        420
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: compare-and-set outcome — ok:true only when UpdateRow changed the planned row in THIS execution; a lost CAS is reported from the re-read, never as success\nconst plan = $('Decide').first().json;\nconst target = plan.output.status;\nconst scope = { lead_id: plan.output.lead_id, campaign_id: plan.output.campaign_id };\nconst wrote = $('UpdateRow').all().some((i) => i.json && i.json.id !== undefined && Number(i.json.id) === Number(plan.id));\nif (wrote) {\n  return [{ json: { output: Object.assign({}, plan.output, { id: plan.id }) } }];\n}\nconst cur = $input.all().map((i) => i.json).find((r) => r && r.id !== undefined && r.lead_id === scope.lead_id && r.campaign_id === scope.campaign_id);\nif (!cur) {\n  return [{ json: { output: Object.assign({ ok: false, result: 'illegal_transition', from: null }, scope) } }];\n}\nif (cur.status === 'opted_out' && target !== 'opted_out') {\n  return [{ json: { output: Object.assign({ ok: false, result: 'refused_opted_out' }, scope) } }];\n}\n// Another execution already made this exact transition (N1): ok:false so the caller never acts on someone else's write (no second send tag).\nif (cur.status === target) {\n  return [{ json: { output: Object.assign({ ok: false, result: 'skipped_existing', id: cur.id, status: cur.status }, scope) } }];\n}\nreturn [{ json: { output: Object.assign({ ok: false, result: 'illegal_transition', from: cur.status }, scope) } }];\n"
+      }
+    },
+    {
+      "id": "efd39d57-c08a-48e3-8c56-1f5c6fe1b366",
+      "name": "Stage 5 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2620,
+        60
+      ],
+      "parameters": {
+        "color": 4,
+        "width": 1320,
+        "height": 760,
+        "content": "## 5. Reconcile\nRe-reads the row after the write. A lost CAS returns `skipped_existing` (ok:false, another call already made this transition), `refused_opted_out` or `illegal_transition`; ok:true `updated` only when this call changed the row. A duplicate insert keeps the lowest id and deletes only higher ids of Decide's own `(lead_id, campaign_id)`. A zero-row opt-out insert then sweeps any remaining non-opted_out row of the lid. A Data Table failure throws; business outcomes never throw."
+      }
+    },
+    {
+      "id": "a1d0e7c2-5b8f-4c1e-9a3d-0000000a1r21",
+      "name": "IsOptOutInsert",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "executeOnce": true,
+      "position": [
+        3520,
+        180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "5f2c0b6e-1d7a-4e3b-8c9f-0a1b2c3d4e51",
+              "leftValue": "={{ $('Decide').first().json.action }}",
+              "rightValue": "opt_out_insert",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b2e1f8d3-6c9a-4d2f-8b4e-0000000b1r22",
+      "name": "SweepOptOut",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        3780,
+        180
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [],
+          "value": {
+            "status": "opted_out",
+            "updated_at": "={{ new Date().toISOString() }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "lead_id",
+              "keyValue": "={{ $('Decide').first().json.row.lead_id }}"
+            },
+            {
+              "condition": "neq",
+              "keyName": "status",
+              "keyValue": "opted_out"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "update"
+      }
+    },
+    {
+      "id": "c3f2a9e4-7d0b-4e3a-9c5f-0000000c1r23",
+      "name": "Stage 6 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4000,
+        60
+      ],
+      "parameters": {
+        "color": 4,
+        "width": 380,
+        "height": 420,
+        "content": "## 6. Reply\nEvery route ends here, so the caller always receives exactly one I1 result item. The result comes from the resolver of the planned action, never from whichever branch ran last."
+      }
+    }
+  ],
+  "connections": {
+    "Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "LookupLidRows",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "LookupLidRows": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Decide",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Route",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "InsertRow",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "UpdateRow",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "UpdateRow",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "UpdateOptOutRows",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "InsertRow",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "ReturnEarly",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "UpdateOptOutRows": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "BuildResult",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "ReturnEarly": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "BuildResult",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "InsertRow": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "ReReadAfterInsert",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "ReReadAfterInsert": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "ResolveInsert",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "ResolveInsert": {
+      "main": [
+        [
+          {
+            "node": "DeleteDup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "UpdateRow": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "ReReadAfterUpdate",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "ReReadAfterUpdate": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "ResolveUpdate",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "ResolveUpdate": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "BuildResult",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "DeleteDup": {
+      "main": [
+        [
+          {
+            "node": "IsOptOutInsert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IsOptOutInsert": {
+      "main": [
+        [
+          {
+            "node": "SweepOptOut",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "BuildResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SweepOptOut": {
+      "main": [
+        [
+          {
+            "node": "BuildResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

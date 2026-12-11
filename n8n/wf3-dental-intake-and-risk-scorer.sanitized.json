@@ -1,0 +1,2463 @@
+{
+    "id":  "aP0Y6sGodWqWljdc",
+    "name":  "Dental-Intake-And-Risk-Scorer",
+    "description":  null,
+    "active":  true,
+    "activeVersionId":  "2952332f-5bda-407e-aef2-577d848d6fec",
+    "createdAt":  "2026-12-05T20:14:18.194Z",
+    "updatedAt":  "2026-12-10T00:43:57.157Z",
+    "isArchived":  false,
+    "versionId":  "2952332f-5bda-407e-aef2-577d848d6fec",
+    "versionCounter":  82,
+    "sourceWorkflowId":  null,
+    "triggerCount":  1,
+    "nodes":  [
+                  {
+                      "id":  "5adb7783-95aa-4b98-8493-24204842864f",
+                      "name":  "## 1. Security \u0026 Dedupe",
+                      "type":  "n8n-nodes-base.stickyNote",
+                      "typeVersion":  1,
+                      "position":  [
+                                       16,
+                                       160
+                                   ],
+                      "parameters":  {
+                                         "content":  "## 1. Security \u0026 Dedupe\nHeader Auth (`AOD Booking Secret`) rejects a missing or wrong secret with n8n\u0027s native `403` before any node runs. `KeyGate` then requires a UUIDv4 `Idempotency-Key`, anything else replies `400 {ok:false,error:\"invalid_idempotency_key\"}` before any lookup or write. A duplicate key replies `200 deduped` with the stored lid; a `pending` row younger than the 120 s lease replies `503 {ok:false,error:\"in_progress\"}` with no side effect; an older `pending` row is claimed by I1 CAS `pending -\u003e failed`, and a `failed` row by I1 CAS `failed -\u003e pending` - only the caller whose write returned `updated` re-runs the pipeline, for the STORED lid/campaign/service. Failure path: a lost stale claim replies `503 in_progress`; a lost failed claim posts `workflow_error intake_previously_failed` and replies `503`.",
+                                         "height":  840,
+                                         "width":  1620,
+                                         "color":  3
+                                     }
+                  },
+                  {
+                      "id":  "fa897da2-4788-4ab7-9d12-17dba5ae6e2d",
+                      "name":  "## 2. Validate \u0026 GHL Lookup",
+                      "type":  "n8n-nodes-base.stickyNote",
+                      "typeVersion":  1,
+                      "position":  [
+                                       1696,
+                                       160
+                                   ],
+                      "parameters":  {
+                                         "content":  "## 2. Validate \u0026 GHL Lookup\nFetches live `service-sheet/1` for authoritative prices/deposits and derives the CÂ§7.3 `svc:*` / `seg:*` / `tier:*` / `priority:*` tags plus `src:referral`; an invalid intake replies `400`. Failure path: a GHL lookup error posts a PII-free `workflow_error` alert, then replies `503 {ok:false,error:\"downstream_unavailable\"}` so the site treats the intake as undelivered.",
+                                         "height":  500,
+                                         "width":  956,
+                                         "color":  5
+                                     }
+                  },
+                  {
+                      "id":  "28e86c8b-14bc-4961-b36e-aad4a1d1feed",
+                      "name":  "## 3. Risk Score \u0026 Pay Link",
+                      "type":  "n8n-nodes-base.stickyNote",
+                      "typeVersion":  1,
+                      "position":  [
+                                       2720,
+                                       144
+                                   ],
+                      "parameters":  {
+                                         "content":  "## 3. Risk Score \u0026 Pay Link\nComputes the CÂ§5.2 no-show score (0-100), routes `Risk-Flagged` vs `New / Reactivated`, picks the single CÂ§12 S3 alert kind (urgent \u003e high-ticket \u003e family) and signs a 30-day `/pay` link when a deposit is due. Failure path: scoring is deterministic and never writes a `send:*` tag.",
+                                         "height":  500,
+                                         "width":  1488,
+                                         "color":  6
+                                     }
+                  },
+                  {
+                      "id":  "d712d373-2447-4620-ad41-06873e4af9a5",
+                      "name":  "## 4. Ledger \u0026 GHL Upsert",
+                      "type":  "n8n-nodes-base.stickyNote",
+                      "typeVersion":  1,
+                      "position":  [
+                                       4272,
+                                       160
+                                   ],
+                      "parameters":  {
+                                         "content":  "## 4. Ledger \u0026 GHL Upsert\nWrites `pending`, upserts the GHL contact + opportunity, then writes `matched` - every sub-workflow reply is gated on `ok:true`, and a pending write that returns `skipped_existing` (another execution owns the row) replies `503 in_progress` without touching GHL. Failure path: one PII-free `workflow_error` (`ledger_\u003cresult\u003e` / `ghl_upsert_failed`); the row is re-read and moved `pending -\u003e failed` (`last_error:ghl_upsert_failed`) only while it is still `pending`, then `503 {ok:false,error:\"downstream_unavailable\"}` with no alert or nudge.",
+                                         "height":  680,
+                                         "width":  2400,
+                                         "color":  4
+                                     }
+                  },
+                  {
+                      "id":  "28137ca1-8297-42ab-9f2c-26a43d4693b5",
+                      "name":  "## 5. PII-Free Alerts",
+                      "type":  "n8n-nodes-base.stickyNote",
+                      "typeVersion":  1,
+                      "position":  [
+                                       6736,
+                                       160
+                                   ],
+                      "parameters":  {
+                                         "content":  "## 5. PII-Free Alerts\nSends exactly one `AOD-Alert` message per intake for an urgent, high-ticket or family booking - kind plus `detail_code` only, never a name. Failure path: a Slack/`AOD-Alert` outage is recorded as `last_error:\"alert_failed\"` on the lead\u0027s ledger row (I1 same-status patch) and the intake still answers `200`; the alert outage never becomes a failed patient intake.",
+                                         "height":  500,
+                                         "width":  580,
+                                         "color":  6
+                                     }
+                  },
+                  {
+                      "id":  "a611fb0b-8be2-4d2d-93d0-c05a1353e2b7",
+                      "name":  "## 6. Deposit Nudge",
+                      "type":  "n8n-nodes-base.stickyNote",
+                      "typeVersion":  1,
+                      "position":  [
+                                       7376,
+                                       160
+                                   ],
+                      "parameters":  {
+                                         "content":  "## 6. Deposit Nudge\nThe deposit nudge goes only through `AOD-Send-Guarded`, which writes `matched -\u003e sent` before adding `send:deposit_nudge`; a refused or duplicate send writes no tag. Failure path: a non-deposit intake skips straight to the reply with `deposit_nudge:not_required`.",
+                                         "height":  320,
+                                         "width":  840,
+                                         "color":  4
+                                     }
+                  },
+                  {
+                      "id":  "7339279a-b4be-4299-86e8-7e39b5438a9c",
+                      "name":  "## 7. Replies (site contract)",
+                      "type":  "n8n-nodes-base.stickyNote",
+                      "typeVersion":  1,
+                      "position":  [
+                                       8272,
+                                       160
+                                   ],
+                      "parameters":  {
+                                         "content":  "## 7. Replies (site contract)\nEvery terminal response is exactly one of `400 invalid_idempotency_key`, `400 invalid_intake`, `200 deduped`, `200 ok`, `503 {ok:false,error:\"in_progress\"}` or `503 {ok:false,error:\"downstream_unavailable\"}`; the site treats non-2xx as undelivered and retries. Failure path: each responder is reached only after its stage has written, refused, claimed or deduped the ledger/GHL state.",
+                                         "height":  500,
+                                         "width":  1360,
+                                         "color":  4
+                                     }
+                  },
+                  {
+                      "id":  "wf3-wh-1",
+                      "name":  "Webhook",
+                      "webhookId":  "aod-dental-intake-v1",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2,
+                      "position":  [
+                                       64,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "httpMethod":  "POST",
+                                         "path":  "dental-intake",
+                                         "authentication":  "headerAuth",
+                                         "responseMode":  "responseNode",
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "httpHeaderAuth":  {
+                                                                 "id":  "cpBawliW7Rf0YlE5",
+                                                                 "name":  "AOD Booking Secret"
+                                                             }
+                                      }
+                  },
+                  {
+                      "id":  "50eba0d7-614f-40f6-b4be-546b4d96262a",
+                      "name":  "KeyGate",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       320,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "c9b38d2c-0353-42b0-9b47-8c325d4c3565",
+                                                                                   "leftValue":  "={{ String($json.body?.[\u0027idempotency_key\u0027] || $json.headers?.[\u0027idempotency-key\u0027] || \u0027\u0027).trim().toLowerCase() }}",
+                                                                                   "rightValue":  "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "regex",
+                                                                                                    "singleValue":  false
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-dt-dedupe",
+                      "name":  "DedupeLookup",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "alwaysOutputData":  true,
+                      "position":  [
+                                       576,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "qu2P9Qc2XLR4jdru"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "idempotency_key",
+                                                                                "keyValue":  "={{ $json.body?.[\u0027idempotency_key\u0027] || $json.headers?.[\u0027idempotency-key\u0027] || \u0027\u0027 }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "limit":  1
+                                     }
+                  },
+                  {
+                      "id":  "wf3-if-dedupe",
+                      "name":  "IsDeduped",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  1,
+                      "position":  [
+                                       848,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "string":  [
+                                                                           {
+                                                                               "value1":  "={{ $json.id || \u0027\u0027 }}",
+                                                                               "operation":  "isNotEmpty"
+                                                                           }
+                                                                       ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "id":  "b73ae782-c2e5-4136-a2e4-fea937fb7dc0",
+                      "name":  "DedupePending",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       1104,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "0acf3108-f10f-4ea7-b0d5-8dbec2fe1b13",
+                                                                                   "leftValue":  "={{ $json.status }}",
+                                                                                   "rightValue":  "pending",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "aee25409-dd98-4ecf-8025-0a71bce455c7",
+                      "name":  "DedupeFailed",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       1104,
+                                       480
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "d685df1f-4c71-4d99-8d9e-5582da83dcba",
+                                                                                   "leftValue":  "={{ $json.status }}",
+                                                                                   "rightValue":  "failed",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "81a34059-b61a-4ecf-a5a5-539632b2b0ae",
+                      "name":  "AlertPreviouslyFailed",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       1360,
+                                       848
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "vJBp8M1pq6rs1sbm"
+                                                        },
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "schema":  [
+
+                                                                           ],
+                                                                "value":  {
+                                                                              "kind":  "workflow_error",
+                                                                              "lid":  "={{ $(\u0027DedupeLookup\u0027).first().json.lead_id }}",
+                                                                              "workflow":  "Dental-Intake-And-Risk-Scorer",
+                                                                              "detail_code":  "intake_previously_failed",
+                                                                              "execution_id":  "={{ $execution.id }}"
+                                                                          }
+                                                            },
+                                         "mode":  "each",
+                                         "options":  {
+                                                         "waitForSubWorkflow":  true
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-ew-sheet",
+                      "name":  "FetchServiceSheet",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       1744,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "o9NewEDRqhhIqmn1"
+                                                        },
+                                         "mode":  "each",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-code-val",
+                      "name":  "ValidateIntake",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       2000,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "// Why Code: validates CÂ§3.2 intake payload against live service-sheet/1 and derives authoritative prices, lead_time_days and the CÂ§7.3 tag set\nconst wh = $(\u0027Webhook\u0027).first().json || {};\nconst body = wh.body || {};\nconst headers = wh.headers || {};\nconst sheet = $input.first().json || {};\nconst servicesByKey = sheet.servicesByKey || {};\n\n// A DedupeLookup row reaches here only after this execution won the I1 claim (ClaimFailedOK); its lid, campaign and service\n// are authoritative (addendum 4 C4) - the site mints a new body lid per request, so the body supplies contact details only.\nconst stored = $(\u0027DedupeLookup\u0027).first().json || {};\nconst replay = Boolean(stored.id);\nconst lead_id = replay ? String(stored.lead_id || \u0027\u0027) : String(body.lid || body.lead_id || \u0027\u0027).trim();\nconst idempotency_key = String(body.idempotency_key || headers[\u0027idempotency-key\u0027] || \u0027\u0027).trim();\nconst received_at = String(body.received_at || new Date().toISOString()).trim();\nconst first_name = String(body.first_name || \u0027\u0027).trim();\nconst last_name = String(body.last_name || \u0027\u0027).trim();\nconst email = String(body.email || \u0027\u0027).trim().toLowerCase();\nconst phone = String(body.phone || \u0027\u0027).trim();\nconst service_key = replay ? String(stored.service_key || \u0027\u0027) : String(body.service_key || \u0027\u0027).trim();\nconst svc = servicesByKey[service_key];\nconst consent = body.consent === true;\n\nconst validLid = /^aod_[a-z0-9]{6,12}$/.test(lead_id);\nconst validEmail = email.includes(\u0027@\u0027) \u0026\u0026 email.length \u003c= 254;\nconst valid = Boolean(validLid \u0026\u0026 idempotency_key \u0026\u0026 first_name \u0026\u0026 validEmail \u0026\u0026 phone \u0026\u0026 svc \u0026\u0026 consent);\n\nif (!valid) {\n  return [{ json: { valid: false, error: \u0027invalid_intake\u0027 } }];\n}\n\n// CÂ§7.3 closed vocabulary only: mirror the service-sheet tags for this key, plus src:referral for a valid referral lid.\nconst TAG_VOCAB = [\u0027svc:hygiene_recall\u0027, \u0027svc:new_patient_exam\u0027, \u0027svc:invisalign_consult\u0027, \u0027svc:implant_consult\u0027, \u0027svc:emergency_visit\u0027, \u0027seg:overdue_recall\u0027, \u0027seg:stale_inquiry\u0027, \u0027seg:unaccepted_plan\u0027, \u0027tier:high_ticket\u0027, \u0027priority:urgent\u0027];\nconst sheetTags = Array.isArray(svc.tags) ? svc.tags : [];\nconst service_tags = sheetTags.filter((t) =\u003e TAG_VOCAB.includes(t));\nconst referred_by = String(body.referred_by || \u0027\u0027).trim();\nconst validReferral = /^aod_[a-z0-9]{6,12}$/.test(referred_by);\nconst tags = Array.from(new Set(validReferral ? service_tags.concat([\u0027src:referral\u0027]) : service_tags));\n\nconst price_cents = Number((svc.price \u0026\u0026 svc.price.amountCents) ?? svc.priceCents ?? svc.price_cents ?? 0);\nconst deposit_cents = Number((svc.deposit \u0026\u0026 svc.deposit.amountCents) ?? svc.depositCents ?? svc.deposit_cents ?? 0);\nconst deposit_status = deposit_cents \u003e 0 ? \u0027pending\u0027 : \u0027not_required\u0027;\nconst campaign_id = replay ? String(stored.campaign_id || \u0027\u0027) : `direct_intake_${received_at.slice(0, 7) || new Date().toISOString().slice(0, 7)}`;\n\nconst preferred_date = String(body.preferred_date || \u0027\u0027).trim();\nconst time_window = String(body.time_window || \u0027weekday_morning\u0027).trim();\nconst hourUtc = time_window === \u0027weekday_afternoon\u0027 ? \u002721:00:00.000Z\u0027 : \u002717:00:00.000Z\u0027;\nconst target_visit_date_utc = /^\\d{4}-\\d{2}-\\d{2}$/.test(preferred_date) ? `${preferred_date}T${hourUtc}` : null;\nconst lead_time_days = target_visit_date_utc\n  ? Math.floor((Date.parse(target_visit_date_utc) - Date.parse(received_at)) / 86400000)\n  : null;\nconst notes = String(body.message || body.notes || \u0027\u0027).trim().slice(0, 500);\n\nreturn [{\n  json: {\n    valid: true,\n    lead_id,\n    campaign_id,\n    idempotency_key,\n    received_at,\n    source: \u0027website_intake\u0027,\n    language: body.language || \u0027en\u0027,\n    first_name,\n    last_name,\n    email,\n    phone,\n    booking_for_other: Boolean(body.booking_for_other),\n    patient_name: body.patient_name || null,\n    patient_relationship: body.patient_relationship || null,\n    service_key,\n    segment: \u0027direct_intake\u0027,\n    tags,\n    price_cents,\n    deposit_cents,\n    deposit_status,\n    target_visit_date_utc,\n    lead_time_days,\n    notes,\n    consent_version: body.consent_version || \u0027v1-2026-12\u0027,\n    consent_at: body.consent_at || received_at,\n    referred_by: validReferral ? referred_by : null,\n    utm_source: body.utm_source || null,\n    utm_medium: body.utm_medium || null,\n    utm_campaign: body.utm_campaign || null,\n    utm_content: body.utm_content || null,\n    utm_term: body.utm_term || null,\n    landing_url: body.landing_url || null,\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "wf3-if-val",
+                      "name":  "IntakeValid",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  1,
+                      "position":  [
+                                       2192,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "boolean":  [
+                                                                            {
+                                                                                "value1":  "={{ $json.valid }}",
+                                                                                "value2":  true
+                                                                            }
+                                                                        ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "id":  "4f0fe72c-5275-444a-bcbc-bb8623473556",
+                      "name":  "AlertLookupFailed",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       2208,
+                                       448
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "vJBp8M1pq6rs1sbm"
+                                                        },
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "value":  {
+                                                                              "kind":  "workflow_error",
+                                                                              "lid":  "={{ $(\u0027ValidateIntake\u0027).first().json.lead_id }}",
+                                                                              "workflow":  "Dental-Intake-And-Risk-Scorer",
+                                                                              "detail_code":  "ghl_lookup_failed",
+                                                                              "execution_id":  "={{ $execution.id }}"
+                                                                          },
+                                                                "matchingColumns":  [
+
+                                                                                    ],
+                                                                "schema":  [
+                                                                               {
+                                                                                   "id":  "kind",
+                                                                                   "displayName":  "kind",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "id":  "lid",
+                                                                                   "displayName":  "lid",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "id":  "workflow",
+                                                                                   "displayName":  "workflow",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "id":  "detail_code",
+                                                                                   "displayName":  "detail_code",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "id":  "execution_id",
+                                                                                   "displayName":  "execution_id",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string"
+                                                                               },
+                                                                               {
+                                                                                   "id":  "metrics",
+                                                                                   "displayName":  "metrics",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "object",
+                                                                                   "removed":  false
+                                                                               },
+                                                                               {
+                                                                                   "id":  "note",
+                                                                                   "displayName":  "note",
+                                                                                   "required":  false,
+                                                                                   "defaultMatch":  false,
+                                                                                   "display":  true,
+                                                                                   "canBeUsedToMatch":  true,
+                                                                                   "type":  "string",
+                                                                                   "removed":  false
+                                                                               }
+                                                                           ],
+                                                                "attemptToConvertTypes":  false,
+                                                                "convertFieldsToString":  true
+                                                            },
+                                         "mode":  "each",
+                                         "options":  {
+                                                         "waitForSubWorkflow":  true
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-code-score",
+                      "name":  "ScoreAndPrepare",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       3296,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "// Why Code: uses the SubQ Snap no-show score (falls back to CÂ§5.2 if Snap fails), stage routing and the single CÂ§12 S3 alert kind\nconst lead = $(\u0027ValidateIntake\u0027).first().json;\nconst ghl = $(\u0027LookupGHLContact\u0027).first().json || {};\nconst snap = $input.first().json || {};\nconst snapReq = $(\u0027BuildSnapRequest\u0027).first().json;\nconst contact = ghl.contact || null;\n\nconst patient_type = contact \u0026\u0026 contact.id ? \u0027returning\u0027 : \u0027new\u0027;\nlet prior_noshows = 0;\nif (contact \u0026\u0026 Array.isArray(contact.customFields)) {\n  const cf = contact.customFields.find((f) =\u003e f.id === \u0027oMT9EscEUYAbDQV7GKQ4\u0027);\n  if (cf \u0026\u0026 cf.value != null \u0026\u0026 !Number.isNaN(Number(cf.value))) {\n    prior_noshows = Number(cf.value);\n  }\n}\n\n// Old CÂ§5.2 formula = fallback\nlet fallback = 0;\nif (patient_type === \u0027new\u0027) fallback += 30;\nif (lead.lead_time_days !== null \u0026\u0026 lead.lead_time_days \u003e 5) fallback += 25;\nif (lead.deposit_cents \u003e 0 \u0026\u0026 lead.deposit_status === \u0027pending\u0027) fallback += 25;\nif (prior_noshows \u003e= 1) fallback += 20;\n\n// SubQ Snap score: weighted average of P(yes) per rubric question\nconst weights = snapReq.weights || {};\nconst answers = snap.answers || null;\nconst pYes = (id) =\u003e answers?.[id]?.noul;\nconst snapOk =\n  Boolean(answers) \u0026\u0026\n  Object.keys(weights).length \u003e 0 \u0026\u0026\n  Object.keys(weights).every((id) =\u003e typeof pYes(id) === \u0027number\u0027);\n\nlet score = fallback;\nlet score_source = \u0027deterministic_fallback\u0027;\nlet snap_reasons = [];\nif (snapOk) {\n  let sum = 0;\n  let total = 0;\n  const contrib = [];\n  for (const [id, w] of Object.entries(weights)) {\n    sum += w * pYes(id);\n    total += w;\n    contrib.push([id, w * pYes(id)]);\n  }\n  score = Math.round((100 * sum) / total);\n  score_source = \u0027snap\u0027;\n  snap_reasons = contrib\n    .sort((a, b) =\u003e b[1] - a[1])\n    .slice(0, 3)\n    .map((c) =\u003e c[0]);\n}\nconst noshow_risk_score = Math.min(100, Math.max(0, score));\n\nconst stage_name =\n  noshow_risk_score \u003e= 60 || (lead.deposit_cents \u003e 0 \u0026\u0026 lead.deposit_status === \u0027pending\u0027)\n    ? \u0027Risk-Flagged\u0027\n    : \u0027New / Reactivated\u0027;\n\nconst needs_pay_link = lead.deposit_cents \u003e 0 \u0026\u0026 lead.deposit_status === \u0027pending\u0027;\n\n// Exactly one alert per intake (CÂ§12 S3): urgent outranks high-ticket, which outranks family.\nconst tags = Array.isArray(lead.tags) ? lead.tags : [];\nlet alert_kind = \u0027\u0027;\nif (lead.service_key === \u0027emergency_visit\u0027 || tags.includes(\u0027priority:urgent\u0027)) {\n  alert_kind = \u0027urgent\u0027;\n} else if (tags.includes(\u0027tier:high_ticket\u0027) || lead.price_cents \u003e= 150000) {\n  alert_kind = \u0027high_ticket\u0027;\n} else if (lead.booking_for_other === true) {\n  alert_kind = \u0027family\u0027;\n}\n\nconst alert_detail_code =\n  alert_kind === \u0027urgent\u0027\n    ? \u0027priority_urgent\u0027\n    : alert_kind === \u0027high_ticket\u0027\n      ? \u0027tier_high_ticket\u0027\n      : alert_kind === \u0027family\u0027\n        ? \u0027family_booking\u0027\n        : \u0027\u0027;\n\nreturn [\n  {\n    json: {\n      ...lead,\n      patient_type,\n      prior_noshows,\n      reschedule_count: 0,\n      noshow_risk_score,\n      score_source,\n      snap_reasons,\n      rubric_version: snapReq.rubric_version,\n      stage_name,\n      needs_pay_link,\n      alert_kind,\n      alert_detail_code,\n      status: \u0027pending\u0027,\n    },\n  },\n];"
+                                     }
+                  },
+                  {
+                      "id":  "wf3-if-paylink",
+                      "name":  "NeedsPayLink",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  1,
+                      "position":  [
+                                       3168,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "boolean":  [
+                                                                            {
+                                                                                "value1":  "={{ $json.needs_pay_link }}",
+                                                                                "value2":  true
+                                                                            }
+                                                                        ]
+                                                        }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-set-sign",
+                      "name":  "PrepSignInput",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.4,
+                      "position":  [
+                                       3424,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "assignments":  {
+                                                             "assignments":  [
+                                                                                 {
+                                                                                     "id":  "s1",
+                                                                                     "name":  "lid",
+                                                                                     "type":  "string",
+                                                                                     "value":  "={{ $json.lead_id }}"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "s2",
+                                                                                     "name":  "service_key",
+                                                                                     "type":  "string",
+                                                                                     "value":  "={{ $json.service_key }}"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "s3",
+                                                                                     "name":  "ttl_s",
+                                                                                     "type":  "number",
+                                                                                     "value":  1209600
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "s4",
+                                                                                     "name":  "path",
+                                                                                     "type":  "string",
+                                                                                     "value":  "/pay"
+                                                                                 }
+                                                                             ]
+                                                         },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-ew-sign",
+                      "name":  "SignPayLink",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       3680,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "py8fudtjnjXSWJDw"
+                                                        },
+                                         "mode":  "each",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-code-withpay",
+                      "name":  "PrepWithPayLink",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       3936,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "// Why Code: merges signed pay_link_url + expiry into the scored lead; the send:* tag is added only by AOD-Send-Guarded\nconst lead = $(\u0027ScoreAndPrepare\u0027).first().json;\nconst signed = $input.first().json || {};\nconst expIso = signed.exp ? new Date(Number(signed.exp) * 1000).toISOString() : \u0027\u0027;\nreturn [{\n  json: {\n    ...lead,\n    pay_link_url: signed.url || \u0027\u0027,\n    pay_link_expires_at: expIso,\n    tags: Array.isArray(lead.tags) ? lead.tags : [],\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "wf3-code-nopay",
+                      "name":  "PrepWithoutPayLink",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       3424,
+                                       480
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "// Why Code: passes the scored lead without a pay link; only the CÂ§7.3 service/referral tags reach the upsert\nconst lead = $(\u0027ScoreAndPrepare\u0027).first().json;\nreturn [{\n  json: {\n    ...lead,\n    pay_link_url: \u0027\u0027,\n    pay_link_expires_at: \u0027\u0027,\n    tags: Array.isArray(lead.tags) ? lead.tags : [],\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "wf3-ew-lw1",
+                      "name":  "WriteLedgerPending",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       4320,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "cb1QcZ6LBQ1fqlDp"
+                                                        },
+                                         "mode":  "each",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "03306dd1-730f-4292-8498-3efec62951ed",
+                      "name":  "LedgerPendingOK",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       4576,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "cc943ddf-9d8c-4d07-addf-4ef353b324ec",
+                                                                                   "leftValue":  "={{ $json.ok }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               },
+                                                                               {
+                                                                                   "id":  "c9c88c77-f96b-4143-9f5f-c1d96a01b33f",
+                                                                                   "leftValue":  "={{ $json.result }}",
+                                                                                   "rightValue":  "skipped_existing",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "notEquals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "226e86ce-c9ee-43be-959f-f2ceaa72f231",
+                      "name":  "LedgerPendingSkipped",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       4848,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "f809f248-7348-4006-b628-b23d6e4aa770",
+                                                                                   "leftValue":  "={{ $json.result }}",
+                                                                                   "rightValue":  "skipped_existing",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-code-prepupsert",
+                      "name":  "PrepUpsertPayload",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       5104,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "// Why Code: restores full scored lead with pay_link_url/tags after AOD-Ledger-Write returns summary\nconst lead = $(\u0027PrepWithPayLink\u0027).isExecuted\n  ? $(\u0027PrepWithPayLink\u0027).first().json\n  : $(\u0027PrepWithoutPayLink\u0027).first().json;\nreturn [{ json: lead }];"
+                                     }
+                  },
+                  {
+                      "id":  "wf3-ew-ghl",
+                      "name":  "UpsertGHL",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.1,
+                      "onError":  "continueErrorOutput",
+                      "position":  [
+                                       5360,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "Q6WlRznA4KguRyjx"
+                                                        },
+                                         "mode":  "each",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "62fdd388-2a0e-4017-b90c-4ccfffe6a12d",
+                      "name":  "UpsertOK",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       5616,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "dce1e9f3-b0c5-42cb-bbf4-aae34579bfd0",
+                                                                                   "leftValue":  "={{ $json.ok }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-code-lw2",
+                      "name":  "PrepLedgerMatched",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       5888,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "// Why Code: builds matched ledger transition payload with returned ghl_contact_id \u0026 ghl_opportunity_id\nconst lead = $(\u0027PrepUpsertPayload\u0027).first().json;\nconst ghl = $input.first().json || {};\nreturn [{\n  json: {\n    lead_id: lead.lead_id,\n    campaign_id: lead.campaign_id,\n    status: \u0027matched\u0027,\n    ghl_contact_id: ghl.ghl_contact_id || \u0027\u0027,\n    ghl_opportunity_id: ghl.ghl_opportunity_id || \u0027\u0027,\n    noshow_risk_score: lead.noshow_risk_score,\n    deposit_status: lead.deposit_status,\n    deposit_cents: lead.deposit_cents,\n    price_cents: lead.price_cents,\n    service_key: lead.service_key,\n    segment: lead.segment,\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "wf3-ew-lw2",
+                      "name":  "WriteLedgerMatched",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       6144,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "cb1QcZ6LBQ1fqlDp"
+                                                        },
+                                         "mode":  "each",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "8a390822-e5d6-47bd-aa15-9b01e267bcff",
+                      "name":  "LedgerMatchedOK",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       6400,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "loose",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "8ec97e02-1a3e-4ef9-92e8-344173f4fdd6",
+                                                                                   "leftValue":  "={{ $json.ok }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "b48ef982-2322-434b-a90f-8a61e91578b7",
+                      "name":  "AlertLedgerFailed",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       4848,
+                                       480
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "vJBp8M1pq6rs1sbm"
+                                                        },
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "schema":  [
+
+                                                                           ],
+                                                                "value":  {
+                                                                              "kind":  "workflow_error",
+                                                                              "lid":  "={{ $(\u0027ValidateIntake\u0027).first().json.lead_id }}",
+                                                                              "workflow":  "Dental-Intake-And-Risk-Scorer",
+                                                                              "detail_code":  "={{ \u0027ledger_\u0027 + ($json.result || \u0027unknown\u0027) }}",
+                                                                              "execution_id":  "={{ $execution.id }}"
+                                                                          }
+                                                            },
+                                         "mode":  "each",
+                                         "options":  {
+                                                         "waitForSubWorkflow":  true
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "db94951b-7eb4-4674-8f0f-598e7fbe78f2",
+                      "name":  "AlertUpsertFailed",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       5616,
+                                       480
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "vJBp8M1pq6rs1sbm"
+                                                        },
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "schema":  [
+
+                                                                           ],
+                                                                "value":  {
+                                                                              "kind":  "workflow_error",
+                                                                              "lid":  "={{ $(\u0027ValidateIntake\u0027).first().json.lead_id }}",
+                                                                              "workflow":  "Dental-Intake-And-Risk-Scorer",
+                                                                              "detail_code":  "ghl_upsert_failed",
+                                                                              "execution_id":  "={{ $execution.id }}"
+                                                                          }
+                                                            },
+                                         "mode":  "each",
+                                         "options":  {
+                                                         "waitForSubWorkflow":  true
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "19af2f3a-cf39-451d-9e9d-43654dffc7f0",
+                      "name":  "PrepLedgerFailed",
+                      "notesInFlow":  true,
+                      "notes":  "Why Code: builds the CÂ§6.2 pending -\u003e failed transition payload with the frozen last_error code",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       5888,
+                                       656
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "// Why Code: builds the CÂ§6.2 pending -\u003e failed transition payload with the frozen last_error code\nconst lead = $(\u0027PrepUpsertPayload\u0027).first().json;\nreturn [{ json: {\n  lead_id: lead.lead_id,\n  campaign_id: lead.campaign_id,\n  status: \u0027failed\u0027,\n  last_error: \u0027ghl_upsert_failed\u0027,\n} }];"
+                                     }
+                  },
+                  {
+                      "id":  "459a9026-57cf-4088-bca6-67e314778173",
+                      "name":  "LedgerWriteFailed",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       6144,
+                                       656
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "cb1QcZ6LBQ1fqlDp"
+                                                        },
+                                         "mode":  "each",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "7dbf73a3-bc7e-49c4-811e-fcc3aa4abe52",
+                      "name":  "AlertNeeded",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       6784,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "d8d9d4c6-28f2-44ea-a2e2-ddd587f7cbf6",
+                                                                                   "leftValue":  "={{ $(\u0027ScoreAndPrepare\u0027).first().json.alert_kind }}",
+                                                                                   "rightValue":  "",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "notEmpty",
+                                                                                                    "singleValue":  true
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "6388eb2a-cfb0-47ca-bc1d-1896e1147417",
+                      "name":  "SendAlert",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.2,
+                      "onError":  "continueErrorOutput",
+                      "position":  [
+                                       7040,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "vJBp8M1pq6rs1sbm"
+                                                        },
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "schema":  [
+
+                                                                           ],
+                                                                "value":  {
+                                                                              "kind":  "={{ $(\u0027ScoreAndPrepare\u0027).first().json.alert_kind }}",
+                                                                              "lid":  "={{ $(\u0027ScoreAndPrepare\u0027).first().json.lead_id }}",
+                                                                              "workflow":  "Dental-Intake-And-Risk-Scorer",
+                                                                              "detail_code":  "={{ $(\u0027ScoreAndPrepare\u0027).first().json.alert_detail_code }}"
+                                                                          }
+                                                            },
+                                         "mode":  "each",
+                                         "options":  {
+                                                         "waitForSubWorkflow":  true
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "30b80d51-f2fa-415c-8386-043848c4da81",
+                      "name":  "DepositGate",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       7424,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "7baacb5a-81d4-49b3-8927-9a936c5e8a5c",
+                                                                                   "leftValue":  "={{ $(\u0027PrepUpsertPayload\u0027).first().json.needs_pay_link }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "aa3560ed-2d90-478f-bcdf-313b292c81c8",
+                      "name":  "PrepSendGuarded",
+                      "notesInFlow":  true,
+                      "notes":  "Why Code: builds the frozen I2 input so the send:* tag can only be written by AOD-Send-Guarded after its ledger write-ahead",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       7680,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "// Why Code: builds the frozen I2 input so the send:* tag can only be written by AOD-Send-Guarded after its ledger write-ahead\nconst lead = $(\u0027PrepUpsertPayload\u0027).first().json;\nconst ghl = $(\u0027UpsertGHL\u0027).first().json || {};\nreturn [{ json: {\n  lid: lead.lead_id,\n  campaign_id: lead.campaign_id,\n  segment: lead.segment,\n  service_key: lead.service_key,\n  send_tag: \u0027send:deposit_nudge\u0027,\n  contact_id: String(ghl.ghl_contact_id || \u0027\u0027),\n  fields: {\n    pay_link_url: lead.pay_link_url || \u0027\u0027,\n    pay_link_expires_at: lead.pay_link_expires_at || \u0027\u0027,\n  },\n} }];"
+                                     }
+                  },
+                  {
+                      "id":  "3a32650c-8b87-4f24-afc2-5582932c7e38",
+                      "name":  "SendGuarded",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       7936,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "uCbEN0XiaCvWGPjI"
+                                                        },
+                                         "workflowInputs":  {
+                                                                "mappingMode":  "defineBelow",
+                                                                "value":  {
+
+                                                                          }
+                                                            },
+                                         "mode":  "each",
+                                         "options":  {
+                                                         "waitForSubWorkflow":  true
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "6475809e-376c-4b7d-bad4-157e666b5dee",
+                      "name":  "Respond400BadKey",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       8320,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "respondWith":  "json",
+                                         "responseBody":  "{\"ok\":false,\"error\":\"invalid_idempotency_key\"}",
+                                         "options":  {
+                                                         "responseCode":  400
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-resp-400",
+                      "name":  "Respond400",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       8576,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "respondWith":  "json",
+                                         "responseBody":  "{\"ok\":false,\"error\":\"invalid_intake\"}",
+                                         "options":  {
+                                                         "responseCode":  400
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-resp-dedupe",
+                      "name":  "RespondDeduped",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       8848,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "respondWith":  "json",
+                                         "responseBody":  "={{ JSON.stringify({ ok: true, deduped: true, lid: $json.lead_id || \u0027\u0027 }) }}",
+                                         "options":  {
+                                                         "responseCode":  200
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-resp-503",
+                      "name":  "Respond503",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       9104,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "respondWith":  "json",
+                                         "responseBody":  "{\"ok\":false,\"error\":\"downstream_unavailable\"}",
+                                         "options":  {
+                                                         "responseCode":  503
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-ok-1",
+                      "name":  "RespondOK",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       9360,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "respondWith":  "json",
+                                         "responseBody":  "={{ JSON.stringify({ ok: true, lid: $(\u0027PrepUpsertPayload\u0027).first().json.lead_id, noshow_risk_score: $(\u0027PrepUpsertPayload\u0027).first().json.noshow_risk_score, stage_name: $(\u0027PrepUpsertPayload\u0027).first().json.stage_name, deposit_status: $(\u0027PrepUpsertPayload\u0027).first().json.deposit_status, ghl_contact_id: $(\u0027UpsertGHL\u0027).first().json.ghl_contact_id || \u0027\u0027, ghl_opportunity_id: $(\u0027UpsertGHL\u0027).first().json.ghl_opportunity_id || \u0027\u0027, deposit_nudge: $(\u0027SendGuarded\u0027).isExecuted ? $(\u0027SendGuarded\u0027).first().json.result : \u0027not_required\u0027 }) }}",
+                                         "options":  {
+                                                         "responseCode":  200
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "d0f72148-8d97-4b15-bdee-8306116c8273",
+                      "name":  "PendingLeaseExpired",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       1360,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "6d708312-bd02-4d35-9b21-65857b6a56e3",
+                                                                                   "leftValue":  "={{ Date.now() - (Date.parse($json.updated_at || \u0027\u0027) || Date.now()) }}",
+                                                                                   "rightValue":  120000,
+                                                                                   "operator":  {
+                                                                                                    "type":  "number",
+                                                                                                    "operation":  "gt"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "dbc321b9-96a7-4f2b-b8b9-309984547b77",
+                      "name":  "PrepClaimStale",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.4,
+                      "position":  [
+                                       576,
+                                       656
+                                   ],
+                      "parameters":  {
+                                         "assignments":  {
+                                                             "assignments":  [
+                                                                                 {
+                                                                                     "id":  "6d974ad5-520b-4821-82a8-26fe31437200",
+                                                                                     "name":  "lead_id",
+                                                                                     "type":  "string",
+                                                                                     "value":  "={{ $(\u0027DedupeLookup\u0027).first().json.lead_id }}"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "34b04f6f-72cc-407d-878b-4fe838cb174e",
+                                                                                     "name":  "campaign_id",
+                                                                                     "type":  "string",
+                                                                                     "value":  "={{ $(\u0027DedupeLookup\u0027).first().json.campaign_id }}"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "c0071f7f-d0bb-46f6-a5b4-2cbd7234a4e0",
+                                                                                     "name":  "status",
+                                                                                     "type":  "string",
+                                                                                     "value":  "failed"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "445c52b2-cd85-4552-b240-9e369132e1c2",
+                                                                                     "name":  "last_error",
+                                                                                     "type":  "string",
+                                                                                     "value":  "stale_pending_reclaimed"
+                                                                                 }
+                                                                             ]
+                                                         },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "fe0b9896-57a3-410e-a126-53e5cbbad128",
+                      "name":  "ClaimStale",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       848,
+                                       656
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "cb1QcZ6LBQ1fqlDp"
+                                                        },
+                                         "mode":  "each",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "ec665400-afd4-4d01-b102-257015edcbfc",
+                      "name":  "ClaimStaleOK",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       1104,
+                                       656
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "630c89fd-83ff-4d50-a9cf-ce17fa810884",
+                                                                                   "leftValue":  "={{ $json.ok }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               },
+                                                                               {
+                                                                                   "id":  "911bd498-558e-46a9-ae5f-70895d7e9ad1",
+                                                                                   "leftValue":  "={{ $json.result }}",
+                                                                                   "rightValue":  "updated",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "567bfaf6-57f0-464a-a9da-04409d2fabe4",
+                      "name":  "PrepClaimFailed",
+                      "type":  "n8n-nodes-base.set",
+                      "typeVersion":  3.4,
+                      "position":  [
+                                       576,
+                                       848
+                                   ],
+                      "parameters":  {
+                                         "assignments":  {
+                                                             "assignments":  [
+                                                                                 {
+                                                                                     "id":  "5f757ba1-9acb-4680-a0fe-fe67b97d0620",
+                                                                                     "name":  "lead_id",
+                                                                                     "type":  "string",
+                                                                                     "value":  "={{ $(\u0027DedupeLookup\u0027).first().json.lead_id }}"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "4f2bc215-eb39-4c77-8056-3c67bcf716d2",
+                                                                                     "name":  "campaign_id",
+                                                                                     "type":  "string",
+                                                                                     "value":  "={{ $(\u0027DedupeLookup\u0027).first().json.campaign_id }}"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "30d6a5a0-5894-45a2-ac35-50490e9e91eb",
+                                                                                     "name":  "status",
+                                                                                     "type":  "string",
+                                                                                     "value":  "pending"
+                                                                                 },
+                                                                                 {
+                                                                                     "id":  "ea0bd326-3bd3-4e85-aa78-4732d278a5b9",
+                                                                                     "name":  "last_error",
+                                                                                     "type":  "string",
+                                                                                     "value":  ""
+                                                                                 }
+                                                                             ]
+                                                         },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "f30cc8fc-968a-4d97-9b82-fa156b78d8fd",
+                      "name":  "ClaimFailed",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       848,
+                                       848
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "cb1QcZ6LBQ1fqlDp"
+                                                        },
+                                         "mode":  "each",
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "3e7846bd-394f-4682-8f1b-7b4ffed67bad",
+                      "name":  "ClaimFailedOK",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       1104,
+                                       848
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "b05d98f8-b250-43bd-a303-e1e42b2249ea",
+                                                                                   "leftValue":  "={{ $json.ok }}",
+                                                                                   "rightValue":  true,
+                                                                                   "operator":  {
+                                                                                                    "type":  "boolean",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               },
+                                                                               {
+                                                                                   "id":  "80057868-3483-4cf1-bca1-62f196c35504",
+                                                                                   "leftValue":  "={{ $json.result }}",
+                                                                                   "rightValue":  "updated",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "9703a4cb-6946-4a9f-9549-cc05e0883a8e",
+                      "name":  "RecheckPending",
+                      "type":  "n8n-nodes-base.dataTable",
+                      "typeVersion":  1.1,
+                      "alwaysOutputData":  true,
+                      "position":  [
+                                       5888,
+                                       480
+                                   ],
+                      "parameters":  {
+                                         "operation":  "get",
+                                         "dataTableId":  {
+                                                             "__rl":  true,
+                                                             "mode":  "id",
+                                                             "value":  "qu2P9Qc2XLR4jdru"
+                                                         },
+                                         "matchType":  "allConditions",
+                                         "filters":  {
+                                                         "conditions":  [
+                                                                            {
+                                                                                "keyName":  "lead_id",
+                                                                                "keyValue":  "={{ $(\u0027PrepUpsertPayload\u0027).first().json.lead_id }}"
+                                                                            },
+                                                                            {
+                                                                                "keyName":  "campaign_id",
+                                                                                "keyValue":  "={{ $(\u0027PrepUpsertPayload\u0027).first().json.campaign_id }}"
+                                                                            }
+                                                                        ]
+                                                     },
+                                         "limit":  1
+                                     }
+                  },
+                  {
+                      "id":  "7ff26b14-540b-4bff-b43e-6888bdb84d0d",
+                      "name":  "StillPending",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       6144,
+                                       480
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "options":  {
+                                                                            "caseSensitive":  true,
+                                                                            "leftValue":  "",
+                                                                            "typeValidation":  "strict",
+                                                                            "version":  2
+                                                                        },
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "6bb76fbb-df1d-4129-b594-88bfafe9e4f9",
+                                                                                   "leftValue":  "={{ $json.status || \u0027\u0027 }}",
+                                                                                   "rightValue":  "pending",
+                                                                                   "operator":  {
+                                                                                                    "type":  "string",
+                                                                                                    "operation":  "equals"
+                                                                                                }
+                                                                               }
+                                                                           ]
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "f3eebb2e-2e21-4086-9809-ebbbeb13f4b4",
+                      "name":  "Respond503InProgress",
+                      "type":  "n8n-nodes-base.respondToWebhook",
+                      "typeVersion":  1.1,
+                      "position":  [
+                                       9104,
+                                       480
+                                   ],
+                      "parameters":  {
+                                         "respondWith":  "json",
+                                         "responseBody":  "{\"ok\":false,\"error\":\"in_progress\"}",
+                                         "options":  {
+                                                         "responseCode":  503
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "l79x-prep-alert-lost",
+                      "name":  "PrepAlertLost",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       6800,
+                                       480
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "// Why Code: builds the frozen I1 same-status patch that records a lost urgent/high-ticket alert without blocking the intake reply\nconst lead = $(\u0027PrepUpsertPayload\u0027).first().json;\nreturn [{ json: { lead_id: lead.lead_id, campaign_id: lead.campaign_id, status: \u0027matched\u0027, last_error: \u0027alert_failed\u0027 } }];"
+                                     }
+                  },
+                  {
+                      "id":  "l79x-record-alert-lost",
+                      "name":  "RecordAlertLost",
+                      "type":  "n8n-nodes-base.executeWorkflow",
+                      "typeVersion":  1.1,
+                      "onError":  "continueRegularOutput",
+                      "position":  [
+                                       7024,
+                                       480
+                                   ],
+                      "parameters":  {
+                                         "workflowId":  {
+                                                            "__rl":  true,
+                                                            "mode":  "id",
+                                                            "value":  "cb1QcZ6LBQ1fqlDp"
+                                                        },
+                                         "mode":  "each",
+                                         "options":  {
+                                                         "waitForSubWorkflow":  true
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "9008d623-b2ae-4569-bb25-3e0e60afde20",
+                      "name":  "BuildSnapRequest",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       2784,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "jsCode":  "const lead = $(\u0027ValidateIntake\u0027).first().json;\nconst ghl = $input.first().json || {};\nconst contact = ghl.contact || null;\n\nconst patient_type = contact \u0026\u0026 contact.id ? \u0027returning\u0027 : \u0027new\u0027;\n\nlet prior_noshows = 0;\nif (contact \u0026\u0026 Array.isArray(contact.customFields)) {\n  const cf = contact.customFields.find((f) =\u003e f.id === \u0027oMT9EscEUYAbDQV7GKQ4\u0027);\n  if (cf \u0026\u0026 cf.value != null \u0026\u0026 !Number.isNaN(Number(cf.value))) {\n    prior_noshows = Number(cf.value);\n  }\n}\n\n// ---- RUBRIC (edit questions/weights here; bump the version when you change it) ----\nconst RUBRIC_VERSION = \u0027wf3-intake.v2\u0027;\nconst RUBRIC = [\n  {\n    id: \u0027new_patient\u0027,\n    weight: 2,\n    q: \u0027Is this a first-time patient with no history at the clinic?\u0027,\n    yes: \u0027patient_type is new\u0027,\n    no: \u0027patient_type is returning\u0027,\n  },\n  {\n    id: \u0027long_lead\u0027,\n    weight: 2,\n    q: \u0027Is the appointment more than 5 days after the request?\u0027,\n    yes: \u0027More than 5 days away\u0027,\n    no: \u00275 days or fewer away, or unknown\u0027,\n  },\n  {\n    id: \u0027unpaid_deposit\u0027,\n    weight: 2,\n    q: \u0027Is a deposit required but not yet paid?\u0027,\n    yes: \u0027deposit_status is pending\u0027,\n    no: \u0027No deposit needed or already paid\u0027,\n  },\n  {\n    id: \u0027noshow_history\u0027,\n    weight: 3,\n    q: \u0027Has this patient missed a previous appointment?\u0027,\n    yes: \u0027prior_noshows is 1 or more\u0027,\n    no: \u0027prior_noshows is 0\u0027,\n  },\n  {\n    id: \u0027low_commitment\u0027,\n    weight: 1,\n    q: \u0027Is this a low-cost routine visit that is easy to skip?\u0027,\n    yes: \u0027Routine, low price, no urgency\u0027,\n    no: \u0027Urgent, high value, or a planned treatment\u0027,\n  },\n  {\n    id: \u0027booking_for_other\u0027,\n    weight: 1,\n    q: \u0027Was this booked by someone else for a child or family member?\u0027,\n    yes: \u0027booking_for_other is true\u0027,\n    no: \u0027Patient booked for themselves\u0027,\n  },\n  {\n    id: \u0027urgent_symptoms\u0027,\n    weight: 3,\n    q: \"Do the patient\u0027s notes mention acute pain, swelling, bleeding, a broken tooth, or urgent clinical symptoms?\",\n    yes: \u0027Mentions pain, swelling, infection, broken tooth, or urgency\u0027,\n    no: \u0027Routine visit, no urgent symptoms, or notes are empty\u0027,\n  },\n  {\n    id: \u0027uncertain_attendance\u0027,\n    weight: 2,\n    q: \"Do the patient\u0027s notes suggest uncertainty about making the appointment, a scheduling conflict, or just shopping around?\",\n    yes: \u0027Expresses doubt about attending, work/travel conflict, or price-shopping only\u0027,\n    no: \u0027Confident/committed to attending, or notes are empty\u0027,\n  },\n];\n// -------------------------------------------------------------------------------\n\n// Scrub email addresses and phone numbers from free-text notes before sending to SubQ (PHI rule).\nconst cleanNotes = String(lead.notes || \u0027\u0027)\n  .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, \u0027[redacted]\u0027)\n  .replace(/(?:\\+?\\d[\\d\\s\\-().]{6,}\\d)/g, \u0027[redacted]\u0027)\n  .trim()\n  .slice(0, 500);\n\n// Booking facts only. No name, email, phone or GHL ids (PHI rule).\nconst state = {\n  service_key: lead.service_key,\n  price_usd: Math.round((lead.price_cents || 0) / 100),\n  deposit_required: lead.deposit_cents \u003e 0,\n  deposit_status: lead.deposit_status,\n  lead_time_days: lead.lead_time_days,\n  patient_type,\n  prior_noshows,\n  booking_for_other: lead.booking_for_other === true,\n  patient_relationship: lead.patient_relationship || null,\n  referred: Boolean(lead.referred_by),\n  utm_source: lead.utm_source || null,\n  notes: cleanNotes,\n};\n\nconst questions = Object.fromEntries(\n  RUBRIC.map((r) =\u003e [\n    r.id,\n    {\n      type: \u0027noul\u0027,\n      instructions: r.q,\n      criteria: { true: r.yes, false: r.no },\n    },\n  ])\n);\n\nreturn [\n  {\n    json: {\n      snap_request: {\n        model: \u0027subq-snap-1.3\u0027,\n        state,\n        questions,\n      },\n      weights: Object.fromEntries(RUBRIC.map((r) =\u003e [r.id, r.weight])),\n      rubric_version: RUBRIC_VERSION,\n    },\n  },\n];"
+                                     }
+                  },
+                  {
+                      "id":  "2188edf6-b00d-48bf-b7f1-fda66568e34d",
+                      "name":  "SubQSnapScore",
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.5,
+                      "onError":  "continueErrorOutput",
+                      "position":  [
+                                       2960,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "method":  "POST",
+                                         "url":  "https://api.subq.ai/v1/systemone",
+                                         "authentication":  "genericCredentialType",
+                                         "genericAuthType":  "httpHeaderAuth",
+                                         "sendBody":  true,
+                                         "specifyBody":  "json",
+                                         "jsonBody":  "={{ JSON.stringify($json.snap_request) }}",
+                                         "options":  {
+                                                         "timeout":  5000
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "httpHeaderAuth":  {
+                                                                 "id":  "Av1m03VYu09CZPHW",
+                                                                 "name":  "Subq API"
+                                                             }
+                                      }
+                  },
+                  {
+                      "id":  "wf3-http-ghl-lookup",
+                      "name":  "LookupGHLContact",
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.2,
+                      "onError":  "continueErrorOutput",
+                      "position":  [
+                                       2464,
+                                       304
+                                   ],
+                      "parameters":  {
+                                         "url":  "=https://services.leadconnectorhq.com/contacts/search/duplicate?locationId=sBOsNPFLtW9D7yanTgLg\u0026email={{ encodeURIComponent($json.email) }}",
+                                         "authentication":  "genericCredentialType",
+                                         "genericAuthType":  "httpHeaderAuth",
+                                         "sendHeaders":  true,
+                                         "headerParameters":  {
+                                                                  "parameters":  [
+                                                                                     {
+                                                                                         "name":  "Version",
+                                                                                         "value":  "2021-07-28"
+                                                                                     }
+                                                                                 ]
+                                                              },
+                                         "options":  {
+                                                         "timeout":  10000
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "httpHeaderAuth":  {
+                                                                 "id":  "YY7dxdzjU2ZhkvnW",
+                                                                 "name":  "GHL PIT Auth"
+                                                             }
+                                      }
+                  },
+                  {
+                      "id":  "wf3-if-notes",
+                      "name":  "HasPatientNotes",
+                      "type":  "n8n-nodes-base.if",
+                      "typeVersion":  2.2,
+                      "position":  [
+                                       5600,
+                                       620
+                                   ],
+                      "parameters":  {
+                                         "conditions":  {
+                                                            "combinator":  "and",
+                                                            "conditions":  [
+                                                                               {
+                                                                                   "id":  "has-notes-cond",
+                                                                                   "leftValue":  "={{ $(\u0027ValidateIntake\u0027).first().json.notes }}",
+                                                                                   "operator":  {
+                                                                                                    "operation":  "notEmpty",
+                                                                                                    "singleValue":  true,
+                                                                                                    "type":  "string"
+                                                                                                },
+                                                                                   "rightValue":  ""
+                                                                               }
+                                                                           ],
+                                                            "options":  {
+                                                                            "version":  2,
+                                                                            "leftValue":  "",
+                                                                            "caseSensitive":  true,
+                                                                            "typeValidation":  "strict"
+                                                                        }
+                                                        },
+                                         "options":  {
+
+                                                     }
+                                     }
+                  },
+                  {
+                      "id":  "wf3-http-ghl-note",
+                      "name":  "AddGHLContactNote",
+                      "type":  "n8n-nodes-base.httpRequest",
+                      "typeVersion":  4.2,
+                      "onError":  "continueRegularOutput",
+                      "position":  [
+                                       5888,
+                                       620
+                                   ],
+                      "parameters":  {
+                                         "authentication":  "genericCredentialType",
+                                         "genericAuthType":  "httpHeaderAuth",
+                                         "headerParameters":  {
+                                                                  "parameters":  [
+                                                                                     {
+                                                                                         "name":  "Version",
+                                                                                         "value":  "2021-07-28"
+                                                                                     }
+                                                                                 ]
+                                                              },
+                                         "jsonBody":  "={{ JSON.stringify({ body: \u0027[Booking Note â€” \u0027 + $(\u0027ValidateIntake\u0027).first().json.lead_id + \u0027] \u0027 + $(\u0027ValidateIntake\u0027).first().json.notes }) }}",
+                                         "method":  "POST",
+                                         "options":  {
+                                                         "timeout":  5000
+                                                     },
+                                         "sendBody":  true,
+                                         "sendHeaders":  true,
+                                         "specifyBody":  "json",
+                                         "url":  "=https://services.leadconnectorhq.com/contacts/{{ $(\u0027UpsertGHL\u0027).first().json.ghl_contact_id }}/notes"
+                                     },
+                      "credentials":  {
+                                          "httpHeaderAuth":  {
+                                                                 "id":  "YY7dxdzjU2ZhkvnW",
+                                                                 "name":  "GHL PIT Auth"
+                                                             }
+                                      }
+                  }
+              ],
+    "connections":  {
+                        "Webhook":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "KeyGate",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "KeyGate":  {
+                                        "main":  [
+                                                     [
+                                                         {
+                                                             "node":  "DedupeLookup",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ],
+                                                     [
+                                                         {
+                                                             "node":  "Respond400BadKey",
+                                                             "type":  "main",
+                                                             "index":  0
+                                                         }
+                                                     ]
+                                                 ]
+                                    },
+                        "DedupeLookup":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "IsDeduped",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "IsDeduped":  {
+                                          "main":  [
+                                                       [
+                                                           {
+                                                               "node":  "DedupePending",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ],
+                                                       [
+                                                           {
+                                                               "node":  "FetchServiceSheet",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ]
+                                                   ]
+                                      },
+                        "DedupePending":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "PendingLeaseExpired",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ],
+                                                           [
+                                                               {
+                                                                   "node":  "DedupeFailed",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "DedupeFailed":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "PrepClaimFailed",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ],
+                                                          [
+                                                              {
+                                                                  "node":  "RespondDeduped",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "AlertPreviouslyFailed":  {
+                                                      "main":  [
+                                                                   [
+                                                                       {
+                                                                           "node":  "Respond503",
+                                                                           "type":  "main",
+                                                                           "index":  0
+                                                                       }
+                                                                   ]
+                                                               ]
+                                                  },
+                        "FetchServiceSheet":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "ValidateIntake",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "ValidateIntake":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "IntakeValid",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "IntakeValid":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "LookupGHLContact",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ],
+                                                         [
+                                                             {
+                                                                 "node":  "Respond400",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "AlertLookupFailed":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Respond503",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "ScoreAndPrepare":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "NeedsPayLink",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "NeedsPayLink":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "PrepSignInput",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ],
+                                                          [
+                                                              {
+                                                                  "node":  "PrepWithoutPayLink",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "PrepSignInput":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "SignPayLink",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "SignPayLink":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "PrepWithPayLink",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "PrepWithPayLink":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "WriteLedgerPending",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "PrepWithoutPayLink":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "WriteLedgerPending",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "WriteLedgerPending":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "LedgerPendingOK",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "LedgerPendingOK":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "PrepUpsertPayload",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ],
+                                                             [
+                                                                 {
+                                                                     "node":  "LedgerPendingSkipped",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "LedgerPendingSkipped":  {
+                                                     "main":  [
+                                                                  [
+                                                                      {
+                                                                          "node":  "Respond503InProgress",
+                                                                          "type":  "main",
+                                                                          "index":  0
+                                                                      }
+                                                                  ],
+                                                                  [
+                                                                      {
+                                                                          "node":  "AlertLedgerFailed",
+                                                                          "type":  "main",
+                                                                          "index":  0
+                                                                      }
+                                                                  ]
+                                                              ]
+                                                 },
+                        "AlertLedgerFailed":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Respond503",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "PrepUpsertPayload":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "UpsertGHL",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "UpsertGHL":  {
+                                          "main":  [
+                                                       [
+                                                           {
+                                                               "node":  "UpsertOK",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ],
+                                                       [
+                                                           {
+                                                               "node":  "AlertUpsertFailed",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ]
+                                                   ]
+                                      },
+                        "UpsertOK":  {
+                                         "main":  [
+                                                      [
+                                                          {
+                                                              "node":  "PrepLedgerMatched",
+                                                              "type":  "main",
+                                                              "index":  0
+                                                          },
+                                                          {
+                                                              "node":  "HasPatientNotes",
+                                                              "type":  "main",
+                                                              "index":  0
+                                                          }
+                                                      ],
+                                                      [
+                                                          {
+                                                              "node":  "AlertUpsertFailed",
+                                                              "type":  "main",
+                                                              "index":  0
+                                                          }
+                                                      ]
+                                                  ]
+                                     },
+                        "AlertUpsertFailed":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "RecheckPending",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "PrepLedgerFailed":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "LedgerWriteFailed",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "LedgerWriteFailed":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Respond503",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "PrepLedgerMatched":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "WriteLedgerMatched",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "WriteLedgerMatched":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "LedgerMatchedOK",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "LedgerMatchedOK":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "AlertNeeded",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ],
+                                                             [
+                                                                 {
+                                                                     "node":  "AlertLedgerFailed",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "AlertNeeded":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "SendAlert",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ],
+                                                         [
+                                                             {
+                                                                 "node":  "DepositGate",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "SendAlert":  {
+                                          "main":  [
+                                                       [
+                                                           {
+                                                               "node":  "DepositGate",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ],
+                                                       [
+                                                           {
+                                                               "node":  "PrepAlertLost",
+                                                               "type":  "main",
+                                                               "index":  0
+                                                           }
+                                                       ]
+                                                   ]
+                                      },
+                        "DepositGate":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "PrepSendGuarded",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ],
+                                                         [
+                                                             {
+                                                                 "node":  "RespondOK",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "PrepSendGuarded":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "SendGuarded",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "SendGuarded":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "RespondOK",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "PendingLeaseExpired":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "PrepClaimStale",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ],
+                                                                 [
+                                                                     {
+                                                                         "node":  "Respond503InProgress",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "PrepClaimStale":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "ClaimStale",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "ClaimStale":  {
+                                           "main":  [
+                                                        [
+                                                            {
+                                                                "node":  "ClaimStaleOK",
+                                                                "type":  "main",
+                                                                "index":  0
+                                                            }
+                                                        ]
+                                                    ]
+                                       },
+                        "ClaimStaleOK":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "PrepClaimFailed",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ],
+                                                          [
+                                                              {
+                                                                  "node":  "Respond503InProgress",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "PrepClaimFailed":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "ClaimFailed",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "ClaimFailed":  {
+                                            "main":  [
+                                                         [
+                                                             {
+                                                                 "node":  "ClaimFailedOK",
+                                                                 "type":  "main",
+                                                                 "index":  0
+                                                             }
+                                                         ]
+                                                     ]
+                                        },
+                        "ClaimFailedOK":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "FetchServiceSheet",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ],
+                                                           [
+                                                               {
+                                                                   "node":  "AlertPreviouslyFailed",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "RecheckPending":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "StillPending",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "StillPending":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "PrepLedgerFailed",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ],
+                                                          [
+                                                              {
+                                                                  "node":  "Respond503",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "PrepAlertLost":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "RecordAlertLost",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "RecordAlertLost":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "DepositGate",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "BuildSnapRequest":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "SubQSnapScore",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "SubQSnapScore":  {
+                                              "main":  [
+                                                           [
+                                                               {
+                                                                   "node":  "ScoreAndPrepare",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ],
+                                                           [
+                                                               {
+                                                                   "node":  "ScoreAndPrepare",
+                                                                   "type":  "main",
+                                                                   "index":  0
+                                                               }
+                                                           ]
+                                                       ]
+                                          },
+                        "LookupGHLContact":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "BuildSnapRequest",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ],
+                                                              [
+                                                                  {
+                                                                      "node":  "AlertLookupFailed",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "HasPatientNotes":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "AddGHLContactNote",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            }
+                    },
+    "nodeGroups":  [
+
+                   ],
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "availableInMCP":  true,
+                     "binaryMode":  "separate",
+                     "errorWorkflow":  "4d4oJCTufVPDgDg3",
+                     "saveDataSuccessExecution":  "none"
+                 },
+    "staticData":  null,
+    "pinData":  {
+
+                },
+    "meta":  null,
+    "tags":  [
+
+             ],
+    "shared":  [
+                   {
+                       "role":  "workflow:owner",
+                       "workflowId":  "aP0Y6sGodWqWljdc",
+                       "projectId":  "4GG3FzQ8bZhWdKD0",
+                       "project":  {
+                                       "id":  "4GG3FzQ8bZhWdKD0",
+                                       "name":  "REDACTED",
+                                       "type":  "personal",
+                                       "icon":  null,
+                                       "description":  null,
+                                       "customTelemetryTags":  [
+
+                                                               ],
+                                       "creatorId":  "540f4654-fc7d-4eab-b072-d0189ebfd273",
+                                       "createdAt":  "2026-11-28T06:02:53.800Z",
+                                       "updatedAt":  "2026-11-28T06:26:30.932Z"
+                                   },
+                       "createdAt":  "2026-12-05T20:14:18.201Z",
+                       "updatedAt":  "2026-12-05T20:14:18.201Z"
+                   }
+               ],
+    "parentFolder":  {
+                         "id":  "g5ziTacrAvCqZiFe",
+                         "name":  "Project 3 â€” Alder \u0026 Oak",
+                         "parentFolderId":  null,
+                         "createdAt":  "2026-12-05T21:01:07.942Z",
+                         "updatedAt":  "2026-12-05T21:01:07.942Z"
+                     }
+}

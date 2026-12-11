@@ -1,0 +1,544 @@
+﻿{
+ "name": "AOD-WF4-Chaser",
+ "nodes": [
+  {
+   "id": "dbf01e8a-8ea5-4de2-b7df-543a9289afc7",
+   "name": "When Executed by Another Workflow",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.3,
+   "position": [
+    80,
+    260
+   ],
+   "parameters": {
+    "inputSource": "passthrough"
+   }
+  },
+  {
+   "id": "3f3ca544-b0e2-4013-8637-8db08f4ce844",
+   "name": "Validate candidate",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    300,
+    260
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: enforce the one-candidate contract, the deposit-skip rules and the 7-day link-freshness rule before any side effect; the live GHL deposit_status is re-checked in Deposit guard afterwards\nconst items = $input.all();\nconst out = (o) => [{ json: o }];\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst SEGMENTS = ['unaccepted_plan', 'overdue_recall', 'stale_inquiry', 'direct_intake', 'referral_credit'];\nconst SERVICES = ['hygiene_recall', 'new_patient_exam', 'invisalign_consult', 'implant_consult', 'emergency_visit'];\nconst DEPOSIT = ['not_required', 'pending', 'paid', 'forfeited', 'disputed'];\nconst LEDGER = ['pending', 'matched', 'sent', 'replied', 'booked', 'paid', 'opted_out', 'failed'];\nconst UTC_ISO = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$/;\nconst text = (v) => typeof v === 'string' && v.trim() !== '' && v !== 'null' && v !== 'undefined';\nconst campaign = 'deposit_chase_' + new Date().toISOString().slice(0, 10).replace(/-/g, '');\nif (items.length !== 1) return out({ ok: false, result: 'failed', reason_code: 'invalid_items', lid: '', campaign_id: campaign, link_refreshed: false });\nconst d = items[0].json || {};\nconst bad = (field) => out({ ok: false, result: 'failed', reason_code: 'invalid_' + field, lid: text(d.lid) ? d.lid : '', campaign_id: campaign, link_refreshed: false });\nif (typeof d.lid !== 'string' || !LID.test(d.lid)) return bad('lid');\nif (!text(d.contact_id)) return bad('contact_id');\nif (typeof d.service_key !== 'string' || !SERVICES.includes(d.service_key)) return bad('service_key');\nif (typeof d.segment !== 'string' || !SEGMENTS.includes(d.segment)) return bad('segment');\nif (typeof d.deposit_status !== 'string' || !DEPOSIT.includes(d.deposit_status)) return bad('deposit_status');\nconst ledgerStatus = (d.ledger_status === undefined || d.ledger_status === null || d.ledger_status === '') ? 'pending' : d.ledger_status;\nif (typeof ledgerStatus !== 'string' || !LEDGER.includes(ledgerStatus)) return bad('ledger_status');\n// An empty, non-UtcIso or unparseable expiry is not an error: it means \"no usable link\", so re-sign.\nconst expRaw = d.pay_link_expires_at;\nconst exp = typeof expRaw === 'string' && UTC_ISO.test(expRaw) && Number.isFinite(new Date(expRaw).getTime()) ? expRaw : '';\n\n// Skip rules: only a pending deposit on an open lead is ever chased.\nconst skips = { paid: 'skipped_paid', disputed: 'skipped_disputed', forfeited: 'skipped_forfeited', not_required: 'skipped_not_required' };\nlet skipResult = null;\nif (skips[d.deposit_status]) skipResult = skips[d.deposit_status];\nelse if (['paid', 'booked', 'replied', 'opted_out'].includes(ledgerStatus)) skipResult = 'skipped_' + ledgerStatus;\nif (skipResult) return out({ ok: true, _action: 'skip', result: skipResult, lid: d.lid, contact_id: String(d.contact_id).trim(), campaign_id: campaign, link_refreshed: false });\n\n// B1: only a valid UtcIso with 7 days or more left is reused; everything else is re-signed.\nconst expMs = exp ? new Date(exp).getTime() : NaN;\nconst needsSign = !(Number.isFinite(expMs) && expMs >= Date.now() + 7 * 24 * 3600 * 1000);\nreturn out({\n  ok: true, _action: needsSign ? 'sign' : 'send',\n  lid: d.lid, contact_id: String(d.contact_id).trim(), service_key: d.service_key, segment: d.segment,\n  campaign_id: campaign, pay_link_expires_at: exp,\n});"
+   }
+  },
+  {
+   "id": "6773270c-266f-4670-a108-e6fde6860dc5",
+   "name": "Route candidate",
+   "type": "n8n-nodes-base.switch",
+   "typeVersion": 3.5,
+   "position": [
+    700,
+    260
+   ],
+   "parameters": {
+    "mode": "expression",
+    "numberOutputs": 3,
+    "output": "={{ $json._action === 'skip' ? 0 : ($json._action === 'sign' ? 1 : 2) }}",
+    "options": {}
+   }
+  },
+  {
+   "id": "7788732a-01f0-4048-b6ae-9ce5d16d1a70",
+   "name": "Prep sign",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1040,
+    120
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: pass only the I3 contract fields so the signer derives a fresh 30-day /pay link for this lead\nconst d = $('Validate candidate').first().json;\nreturn [{ json: { lid: d.lid, service_key: d.service_key, kind: 'pay' } }];"
+   }
+  },
+  {
+   "id": "05a9c614-8e12-4d98-8c67-b7e32926b1eb",
+   "name": "Sign pay link",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "onError": "continueErrorOutput",
+   "position": [
+    1300,
+    120
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "py8fudtjnjXSWJDw"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   }
+  },
+  {
+   "id": "d80990a7-4746-4251-bb99-cb76594d8efc",
+   "name": "Prep fresh send",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1560,
+    120
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: attach the freshly signed link so AOD-Send-Guarded writes pay_link_url + pay_link_expires_at BEFORE the send:deposit_nudge tag\nconst d = $('Validate candidate').first().json;\nconst s = $input.first().json || {};\nif (typeof s.url !== 'string' || !s.url.startsWith('https://') || typeof s.expires_at !== 'string' || s.expires_at === '') {\n  throw new Error('AOD-WF4-Chaser: AOD-Sign-PayLink returned no usable url/expires_at');\n}\nreturn [{ json: {\n  lid: d.lid, campaign_id: d.campaign_id, segment: d.segment, service_key: d.service_key,\n  send_tag: 'send:deposit_nudge', contact_id: d.contact_id,\n  fields: { pay_link_url: s.url, pay_link_expires_at: s.expires_at },\n  _refreshed: true,\n} }];"
+   }
+  },
+  {
+   "id": "1ab88f2e-e703-47ea-afdd-4a315d608559",
+   "name": "Prep reuse send",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1040,
+    540
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: the stored link still has >= 7 days left, so no fields are written and the guarded send reuses it\nconst d = $('Validate candidate').first().json;\nreturn [{ json: {\n  lid: d.lid, campaign_id: d.campaign_id, segment: d.segment, service_key: d.service_key,\n  send_tag: 'send:deposit_nudge', contact_id: d.contact_id, fields: {}, _refreshed: false,\n} }];"
+   }
+  },
+  {
+   "id": "b2c71402-4639-4a1b-8104-0ac2122faa21",
+   "name": "Send nudge",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    1960,
+    240
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "uCbEN0XiaCvWGPjI"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   }
+  },
+  {
+   "id": "b341fe80-4426-466c-8d56-3c73b0b664a6",
+   "name": "Decide send",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2240,
+    240
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: map the I2 guarded-send result onto the chaser return contract; only a real send reports the link refresh\nconst r = $input.first().json || {};\nconst d = $('Validate candidate').first().json;\nconst pre = $('Prep fresh send').isExecuted ? $('Prep fresh send').first().json : $('Prep reuse send').first().json;\nconst allowed = ['sent', 'skipped_optout', 'skipped_existing'];\nconst result = allowed.includes(r.result) ? r.result : 'failed';\nreturn [{ json: { result, lid: d.lid, campaign_id: d.campaign_id, link_refreshed: result === 'sent' && pre._refreshed === true } }];"
+   }
+  },
+  {
+   "id": "acb76cf9-7242-4222-bc6f-7bcb9dbf5b5b",
+   "name": "Decide skip",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2640,
+    180
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: terminal contract for a candidate that must not be chased (deposit paid/disputed/forfeited/not required, or a closed/opted-out lead); no GHL or ledger write happens on this path\nconst d = $input.first().json || {};\nreturn [{ json: {\n  result: ['skipped_paid', 'skipped_disputed', 'skipped_forfeited', 'skipped_not_required', 'skipped_replied', 'skipped_booked', 'skipped_opted_out'].includes(d.result) ? d.result : 'failed',\n  lid: d.lid || '', campaign_id: d.campaign_id || '', link_refreshed: false,\n} }];"
+   }
+  },
+  {
+   "id": "ef47698b-b668-4d59-a742-4fe3af604237",
+   "name": "Return result",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    2640,
+    360
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "ret-1",
+       "name": "result",
+       "type": "string",
+       "value": "={{ $json.result }}"
+      },
+      {
+       "id": "ret-2",
+       "name": "lid",
+       "type": "string",
+       "value": "={{ $json.lid }}"
+      },
+      {
+       "id": "ret-3",
+       "name": "campaign_id",
+       "type": "string",
+       "value": "={{ $json.campaign_id }}"
+      },
+      {
+       "id": "ret-4",
+       "name": "link_refreshed",
+       "type": "boolean",
+       "value": "={{ $json.link_refreshed === true }}"
+      }
+     ]
+    },
+    "includeOtherFields": false,
+    "options": {}
+   }
+  },
+  {
+   "id": "cf4b3c48-fe2a-48ae-a10e-778fc5da0896",
+   "name": "## 1. Validate candidate",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    40,
+    180
+   ],
+   "parameters": {
+    "content": "## 1. Validate candidate\nChecks the single chase candidate (lid, contact, service/segment, deposit status, ledger status, link expiry), derives `deposit_chase_<YYYYMMDD>`, then re-reads the contact's live GHL `deposit_status` and skips when it is already `paid`/`disputed`. Failure path: an invalid item returns `result: failed` with `reason_code: invalid_<field>` and writes nothing.",
+    "height": 520,
+    "width": 480,
+    "color": 5
+   }
+  },
+  {
+   "id": "cfc932b7-d30f-4547-b8b5-7abeca7e1dfb",
+   "name": "## 2. Route the candidate",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    580,
+    180
+   ],
+   "parameters": {
+    "content": "## 2. Route the candidate\nSkips paid/disputed/forfeited/not-required deposits and closed or opted-out leads; otherwise signs a new link when fewer than 7 days remain, or sends with the existing link. Failure path: a skip ends at the return with `skipped_*` and no GHL or ledger write.",
+    "height": 300,
+    "width": 300,
+    "color": 6
+   }
+  },
+  {
+   "id": "ba930317-0b94-41a0-9907-a029a49fb8c5",
+   "name": "## 3. Refresh the pay link",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    940,
+    20
+   ],
+   "parameters": {
+    "content": "## 3. Refresh the pay link | AOD-Sign-PayLink issues a 30-day `/pay` link when the stored one is missing or has under 7 days left; the new `pay_link_url` + `pay_link_expires_at` ride with the guarded send so they are written before the tag. Failure path: a signer throw sends one `chaser_sign_failed` alert and returns `result: failed` with no GHL or ledger write.",
+    "height": 360,
+    "width": 860,
+    "color": 4
+   }
+  },
+  {
+   "id": "8a2cda8e-60da-486a-9c05-5f1f95345b77",
+   "name": "## 4. Keep the existing link",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    940,
+    440
+   ],
+   "parameters": {
+    "content": "## 4. Keep the existing link\nThe stored link has at least 7 days left, so no fields are written and the nudge reuses it. Failure path: none on this path; the send still gates on the ledger and opt-out checks.",
+    "height": 280,
+    "width": 860,
+    "color": 5
+   }
+  },
+  {
+   "id": "c82286f3-e7d7-426b-b008-ad40465e5fcc",
+   "name": "## 5. Guarded nudge send",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    1860,
+    140
+   ],
+   "parameters": {
+    "content": "## 5. Guarded nudge send\nAOD-Send-Guarded is the only path that adds `send:deposit_nudge`: it writes the ledger ahead (`insert_if_absent` -> `matched` -> `sent`) for `deposit_chase_<YYYYMMDD>` and returns `skipped_existing` on a same-day repeat. Failure path: `failed` is returned as-is and no tag is written.",
+    "height": 320,
+    "width": 640,
+    "color": 4
+   }
+  },
+  {
+   "id": "a186b02c-a984-438a-bc43-0d471fb8fda7",
+   "name": "## 6. Return",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    2560,
+    140
+   ],
+   "parameters": {
+    "content": "## 6. Return\nEmits `{result, lid, campaign_id, link_refreshed}` for the WF4 hook. Failure path: none - every branch converges here.",
+    "height": 340,
+    "width": 520,
+    "color": 4
+   }
+  },
+  {
+   "id": "l11x-chaser-prepsignfailed",
+   "name": "PrepSignFailed",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1300,
+    220
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: a signer throw must become a terminal failed result plus one fixed no-PII alert, never an aborted chaser run\nconst d = $('Validate candidate').first().json || {};\nreturn [{ json: {\n  result: 'failed', lid: d.lid || '', campaign_id: d.campaign_id || '', link_refreshed: false,\n  kind: 'poll_failure', workflow: 'AOD-WF4-Chaser', detail_code: 'chaser_sign_failed',\n} }];"
+   }
+  },
+  {
+   "id": "l11x-chaser-signalert",
+   "name": "ChaserSignAlert",
+   "type": "n8n-nodes-base.executeWorkflow",
+   "typeVersion": 1.1,
+   "position": [
+    1560,
+    220
+   ],
+   "parameters": {
+    "workflowId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "vJBp8M1pq6rs1sbm"
+    },
+    "mode": "each",
+    "options": {
+     "waitForSubWorkflow": true
+    }
+   }
+  },
+  {
+   "id": "42324876-6768-4d04-8e02-46981f7152ad",
+   "name": "Read live deposit",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "onError": "continueRegularOutput",
+   "position": [
+    300,
+    420
+   ],
+   "parameters": {
+    "url": "={{ 'https://services.leadconnectorhq.com/contacts/' + encodeURIComponent(String($json.contact_id || 'invalid')) }}",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpHeaderAuth",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "Version",
+       "value": "2021-07-28"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 15000
+    }
+   }
+  },
+  {
+   "id": "a90b25a0-cf63-4f6d-be0a-9fb0d76a7afe",
+   "name": "Deposit guard",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    300,
+    560
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: belt-and-suspenders — a live GHL deposit_status of paid/disputed beats a stale ledger row, so never chase it\nconst DEPOSIT_CF = '9nb4KUG3bawQO1w9MZar';\nconst d = $('Validate candidate').first().json || {};\nconst resp = $input.first().json || {};\nconst contact = resp.contact || resp;\nconst cfs = Array.isArray(contact.customFields) ? contact.customFields : [];\nconst cf = cfs.find((f) => f && f.id === DEPOSIT_CF);\nconst live = String((cf && (cf.fieldValue != null ? cf.fieldValue : cf.value)) || '').trim().toLowerCase();\nif (d._action !== 'skip' && (live === 'paid' || live === 'disputed')) {\n  return [{ json: { ok: true, _action: 'skip', result: 'skipped_' + live, lid: d.lid, contact_id: String(d.contact_id || '').trim(), campaign_id: d.campaign_id, link_refreshed: false } }];\n}\nreturn [{ json: d }];"
+   }
+  }
+ ],
+ "connections": {
+  "When Executed by Another Workflow": {
+   "main": [
+    [
+     {
+      "node": "Validate candidate",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Route candidate": {
+   "main": [
+    [
+     {
+      "node": "Decide skip",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Prep sign",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Prep reuse send",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Prep sign": {
+   "main": [
+    [
+     {
+      "node": "Sign pay link",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Sign pay link": {
+   "main": [
+    [
+     {
+      "node": "Prep fresh send",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "PrepSignFailed",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Prep fresh send": {
+   "main": [
+    [
+     {
+      "node": "Send nudge",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Prep reuse send": {
+   "main": [
+    [
+     {
+      "node": "Send nudge",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Send nudge": {
+   "main": [
+    [
+     {
+      "node": "Decide send",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Decide send": {
+   "main": [
+    [
+     {
+      "node": "Return result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Decide skip": {
+   "main": [
+    [
+     {
+      "node": "Return result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "PrepSignFailed": {
+   "main": [
+    [
+     {
+      "node": "ChaserSignAlert",
+      "type": "main",
+      "index": 0
+     },
+     {
+      "node": "Return result",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Validate candidate": {
+   "main": [
+    [
+     {
+      "node": "Read live deposit",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Read live deposit": {
+   "main": [
+    [
+     {
+      "node": "Deposit guard",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Deposit guard": {
+   "main": [
+    [
+     {
+      "node": "Route candidate",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "errorWorkflow": "4d4oJCTufVPDgDg3",
+  "saveDataSuccessExecution": "none"
+ }
+}

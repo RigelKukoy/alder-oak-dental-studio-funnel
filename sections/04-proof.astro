@@ -1,0 +1,553 @@
+---
+const insurers = [
+  { code: "DD", name: "Delta Dental Premier" },
+  { code: "CI", name: "Cigna" },
+  { code: "AE", name: "Aetna" },
+  { code: "GU", name: "Guardian" },
+  { code: "ML", name: "MetLife" },
+];
+---
+
+<section class="proof" id="proof" aria-labelledby="proof-heading">
+  <div class="proof__inner site-width">
+    <header class="proof__head" data-reveal>
+      <p class="proof__kicker">Proof &amp; Credentials</p>
+      <h2 class="proof__headline" id="proof-heading">
+        Licensed, local, and priced in the open.
+      </h2>
+    </header>
+
+    <div class="proof__frame" data-reveal style="--reveal-delay: 80ms">
+      <div class="proof__bento">
+        <!-- Left tall card: License + Location + CTA (matching dark architectural backdrop) -->
+        <article class="bento-card bento-card--tall">
+          <img
+            class="bento-card__bg"
+            src="/images/proof-studio.webp"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            aria-hidden="true"
+          />
+          <div class="bento-card__top">
+            <span class="bento-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 21s7-3.7 7-9.7V5.5L12 2.5 5 5.5v5.8C5 17.3 12 21 12 21Z" />
+                <path d="m8.7 11.7 2.3 2.3 4.3-4.4" />
+              </svg>
+            </span>
+            <span class="bento-tag">OR-DEN-DEMO-0419</span>
+          </div>
+
+          <div class="bento-card__main">
+            <h3 class="bento-title bento-title--lg">Pearl District Studio</h3>
+            <p class="bento-address">1214 NW Flanders St, Portland, OR</p>
+            <p class="bento-copy">
+              Serving 97201, 97204, 97205, 97209, 97210, 97214, and 97232.
+            </p>
+            <p class="bento-copy">
+              Step-free entry with elevator access and a paid garage at NW 12th &amp; Flanders.
+            </p>
+          </div>
+
+          <div class="bento-card__foot">
+            <a class="bento-cta" href="#book">Book a visit</a>
+            <span class="bento-status">Mon–Sat</span>
+          </div>
+        </article>
+
+        <!-- Middle-top compact card: Insurers in Network -->
+        <article class="bento-card bento-card--insurers">
+          <div>
+            <h3 class="bento-title bento-title--sm">Insurers in Network</h3>
+            <p class="bento-sub">5 Major PPO Plans Accepted</p>
+          </div>
+          <ul class="bento-chips" role="list" aria-label="Accepted insurers">
+            {
+              insurers.map((ins) => (
+                <li class="bento-chip" title={ins.name}>{ins.code}</li>
+              ))
+            }
+          </ul>
+        </article>
+
+        <!-- Middle-center metric card: 4.9 Rating -->
+        <article class="bento-card bento-card--rating">
+          <div class="bento-card__row">
+            <div>
+              <h3 class="bento-title bento-title--sm">Patient Rating</h3>
+              <p class="bento-sub">620 Google reviews (demo)</p>
+            </div>
+            <span class="bento-accent">Open Pricing</span>
+          </div>
+          <p class="bento-metric">4.9</p>
+          <div class="bento-card__row bento-card__row--foot">
+            <span class="bento-sub">$0 surprise fees</span>
+            <span class="bento-strong">Every price printed</span>
+          </div>
+        </article>
+
+        <!-- Right tall metric card: 10 Years (Pearl District editorial photo) -->
+        <article class="bento-card bento-card--years">
+          <img
+            class="bento-card__bg"
+            src="/images/proof-pearl.webp"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            aria-hidden="true"
+          />
+          <p class="bento-metric bento-metric--years">10 yrs</p>
+          <div class="bento-card__bottom">
+            <h3 class="bento-title bento-title--years">In the Pearl District</h3>
+            <p class="bento-hours">Mon–Fri 08:00–17:30 · Sat 09:00–13:00</p>
+            <p class="bento-copy">Sun closed · Replies within 1 business day.</p>
+          </div>
+        </article>
+
+        <!-- Bottom-right wide bar: Policies & Referral -->
+        <article class="bento-card bento-card--bar">
+          <div class="bento-bar__left">
+            <span class="bento-bar__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg>
+            </span>
+            <div>
+              <h3 class="bento-title bento-title--sm">Plain Policies &amp; Referral Credit</h3>
+              <p class="bento-sub">Two reschedules max · 24-hour deposit refund cutoff · $75 referral credit</p>
+            </div>
+          </div>
+          <div class="bento-bar__pills" aria-hidden="true">
+            <span class="bento-pill">24h refund</span>
+            <span class="bento-pill bento-pill--accent">$75 credit</span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* Bento-inspired Proof section (from ui-catalogue 01M50H74TFRJ2ZBC141CYDXPBA)
+   * adapted to Alder & Oak DESIGN.md ("The Calm Ledger"):
+   * sage-mist ground, raised flat white cards, 1px hairline structure, zero drop shadows. */
+  .proof {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    background: var(--color-ground-alabaster);
+    padding: clamp(72px, 8svh, var(--space-section)) 0;
+  }
+
+  .proof__head {
+    text-align: center;
+    margin-bottom: var(--space-2xl);
+  }
+  .proof__kicker {
+    margin: 0 0 var(--space-xs);
+    font-family: var(--font-body);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-accent-terracotta);
+  }
+  .proof__headline {
+    margin: 0 auto;
+    max-width: 24ch;
+    font-family: var(--font-display);
+    font-size: var(--type-h2);
+    font-weight: var(--weight-heading);
+    line-height: 1.04;
+    letter-spacing: -0.015em;
+    color: var(--color-ink);
+  }
+  .proof__lede {
+    margin: var(--space-sm) auto 0;
+    max-width: 50ch;
+    font-size: var(--type-lede);
+    font-weight: var(--weight-body);
+    line-height: 1.5;
+    color: var(--color-text-muted);
+  }
+
+  /* Outer soft frame holding the 5-card bento */
+  .proof__frame {
+    background: var(--color-surface-chip);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-card);
+    padding: var(--space-md);
+  }
+
+  .proof__bento {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1.12fr) minmax(0, 1.02fr);
+    grid-template-rows: auto minmax(260px, 1fr) auto;
+    min-height: clamp(560px, 64svh, 700px);
+    gap: var(--space-md);
+  }
+
+  .bento-card {
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-media);
+    padding: clamp(26px, 2.6vw, 38px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+  .bento-card:hover {
+    transform: translateY(-2px);
+  }
+
+  /* Grid placement matching the reference bento */
+  .bento-card--tall {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    gap: var(--space-xl);
+    position: relative;
+    overflow: hidden;
+    background: var(--color-surface-dark);
+    color: var(--color-text-on-dark);
+  }
+  .bento-card--tall::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+      180deg,
+      rgba(19, 26, 21, 0.42) 0%,
+      rgba(19, 26, 21, 0.48) 50%,
+      rgba(19, 26, 21, 0.82) 100%
+    );
+  }
+  .bento-card--tall > :not(.bento-card__bg) {
+    position: relative;
+    z-index: 2;
+  }
+  .bento-card--tall .bento-badge {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+  }
+  .bento-card--tall .bento-tag,
+  .bento-card--tall .bento-status {
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+  .bento-card--tall .bento-title,
+  .bento-card--tall .bento-address {
+    color: #ffffff;
+  }
+  .bento-card--tall .bento-copy {
+    color: rgba(238, 242, 239, 0.88);
+  }
+  .bento-card--insurers {
+    grid-column: 2;
+    grid-row: 1;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-md);
+  }
+  .bento-card--rating {
+    grid-column: 2;
+    grid-row: 2;
+    gap: var(--space-md);
+  }
+  .bento-card--years {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    gap: var(--space-xl);
+  }
+  .bento-card--bar {
+    grid-column: 2 / 4;
+    grid-row: 3;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding-block: 18px;
+  }
+
+  .bento-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .bento-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    background: var(--color-brand-primary);
+    color: var(--color-surface-raised);
+    display: grid;
+    place-items: center;
+  }
+  .bento-tag {
+    font-size: 12px;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0.06em;
+    color: var(--color-accent-pine);
+    background: var(--color-surface-chip);
+    padding: 5px 11px;
+    border-radius: var(--radius-pill);
+  }
+
+  .bento-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(24px, 1.8vw, 28px);
+    font-weight: var(--weight-heading);
+    line-height: 1.18;
+    color: var(--color-ink);
+  }
+  .bento-title--lg {
+    font-size: clamp(30px, 2.4vw, 38px);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+  }
+  .bento-title--years {
+    font-size: clamp(26px, 2vw, 32px);
+    line-height: 1.12;
+    letter-spacing: -0.015em;
+  }
+  .bento-title--sm {
+    font-family: var(--font-body);
+    font-size: var(--type-h3);
+    font-weight: var(--weight-strong);
+  }
+  .bento-address {
+    margin: var(--space-sm) 0 0;
+    font-size: clamp(16px, 1.15vw, 18px);
+    font-weight: var(--weight-strong);
+    color: var(--color-ink);
+  }
+  .bento-hours {
+    margin: var(--space-xs) 0 0;
+    font-size: 15px;
+    font-weight: var(--weight-strong);
+    color: rgba(255, 255, 255, 0.96);
+  }
+  .bento-copy {
+    margin: var(--space-sm) 0 0;
+    font-size: var(--type-body);
+    font-weight: var(--weight-body);
+    line-height: 1.52;
+    color: var(--color-text-muted);
+  }
+  .bento-sub {
+    margin: 3px 0 0;
+    font-size: var(--type-meta);
+    font-weight: var(--weight-body);
+    color: var(--color-text-muted);
+  }
+  .bento-strong {
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    color: var(--color-ink);
+  }
+  .bento-accent {
+    font-size: 12px;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-accent-terracotta);
+  }
+
+  .bento-card__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .bento-card__row--foot {
+    padding-top: var(--space-sm);
+  }
+
+  .bento-metric {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: clamp(48px, 5vw, 72px);
+    font-weight: var(--font-weight-medium);
+    line-height: 0.96;
+    letter-spacing: -0.02em;
+    color: var(--color-brand-primary);
+  }
+  .bento-metric--years {
+    font-size: clamp(60px, 5.8vw, 88px);
+    letter-spacing: -0.03em;
+    color: var(--color-ink);
+  }
+
+  .bento-card__foot {
+    padding-top: var(--space-md);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+  }
+  .bento-cta {
+    display: inline-flex;
+    align-items: center;
+    padding: 15px 28px;
+    border-radius: var(--radius-pill);
+    background: var(--color-cta-orange);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+    transition:
+      background 180ms var(--ease-out),
+      transform 140ms var(--ease-out);
+  }
+  .bento-cta:hover {
+    background: var(--color-cta-orange-hover);
+    transform: translateY(-1px);
+  }
+  .bento-cta:active {
+    transform: scale(0.97);
+  }
+  .bento-status {
+    font-size: 12.5px;
+    font-weight: var(--font-weight-medium);
+    color: var(--color-accent-pine);
+    background: var(--color-surface-chip);
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+  }
+
+  .bento-chips {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .bento-chip {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-chip);
+    border: 1px solid var(--color-hairline);
+    color: var(--color-accent-pine);
+    font-size: 11px;
+    font-weight: var(--font-weight-semibold);
+    display: grid;
+    place-items: center;
+  }
+
+  .bento-bar__left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .bento-bar__icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--color-surface-chip);
+    color: var(--color-accent-terracotta);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .bento-bar__pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .bento-pill {
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-chip);
+    color: var(--color-accent-pine);
+    font-size: 12px;
+    font-weight: var(--font-weight-medium);
+  }
+  .bento-pill--accent {
+    background: var(--color-ground-alabaster);
+    border: 1px solid var(--color-hairline);
+    color: var(--color-accent-terracotta);
+  }
+
+  @media (max-width: 1023px) {
+    .proof__bento {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto;
+    }
+    .bento-card--tall {
+      grid-column: 1 / -1;
+      grid-row: auto;
+    }
+    .bento-card--insurers,
+    .bento-card--rating,
+    .bento-card--years {
+      grid-column: auto;
+      grid-row: auto;
+    }
+    .bento-card--bar {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+  @media (max-width: 640px) {
+    .proof__bento {
+      grid-template-columns: 1fr;
+    }
+    .bento-card--insurers {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+  .bento-card--years {
+    position: relative;
+    overflow: hidden;
+    background: var(--color-surface-dark);
+    color: var(--color-text-on-dark);
+  }
+  .bento-card__bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+    z-index: 0;
+  }
+  .bento-card--years::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+      180deg,
+      rgba(19, 26, 21, 0.45) 0%,
+      rgba(19, 26, 21, 0.32) 45%,
+      rgba(19, 26, 21, 0.88) 100%
+    );
+  }
+  .bento-card--years > :not(.bento-card__bg) {
+    position: relative;
+    z-index: 2;
+  }
+  .bento-card--years .bento-metric--years,
+  .bento-card--years .bento-title {
+    color: var(--color-surface-raised);
+  }
+  .bento-card--years .bento-copy {
+    color: rgba(238, 242, 239, 0.92);
+  }
+</style>

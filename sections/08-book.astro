@@ -1,0 +1,61 @@
+---
+import BookingWizard from "../components/BookingWizard.astro";
+---
+
+<section id="book" class="book" aria-labelledby="book-heading">
+  <div class="book-wrap">
+    <div class="book-card" data-reveal>
+      <div class="book-body">
+        <BookingWizard headingLevel="h2" idPrefix="book" ctaHeadingId="book-heading" />
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .book {
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    padding-block: var(--space-md);
+    overflow-anchor: none;
+  }
+  .book-wrap {
+    width: min(97vw, 1680px);
+    margin-inline: auto;
+  }
+  .book-card {
+    position: relative;
+    width: 100%;
+    min-height: 95svh;
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    display: grid;
+    place-items: stretch;
+    background: color-mix(in oklab, var(--color-surface-dark) 96%, transparent);
+    border: 1px solid color-mix(in oklab, var(--color-text-on-dark) 14%, transparent);
+    color: var(--color-text-on-dark);
+    text-align: center;
+  }
+  .book-body {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(32px, 5vw, 72px) clamp(20px, 5vw, 64px);
+  }
+  @media (max-width: 640px) {
+    .book-card {
+      min-height: 0;
+    }
+  }
+  @media (min-width: 1024px) {
+    .book {
+      padding-block: var(--space-lg);
+    }
+  }
+</style>

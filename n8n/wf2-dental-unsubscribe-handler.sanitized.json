@@ -1,0 +1,1165 @@
+﻿{
+  "name": "Dental-Unsubscribe-Handler",
+  "nodes": [
+    {
+      "id": "wh-unsub-1",
+      "name": "Webhook",
+      "webhookId": "60d89472-e98b-44ab-ac21-a3a39527e59d",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        80,
+        320
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "options": {},
+        "path": "dental-unsubscribe",
+        "responseMode": "responseNode",
+        "authentication": "headerAuth"
+      }
+    },
+    {
+      "id": "code-val-1",
+      "name": "ValidatePayload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        500,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: validate { t, e } shape only; the token is not trusted until it resolves to a real lead with a matching email\nconst body = ($json.body && typeof $json.body === 'object') ? $json.body : {};\nconst t = typeof body.t === 'string' ? body.t.trim() : '';\nconst e = typeof body.e === 'string' ? body.e.trim().toLowerCase() : '';\nconst emailRe = /^[^\\s@]+@[^\\s@.]+(\\.[^\\s@.]+)+$/;\nconst lidRe = /^aod_[a-z0-9]{6,12}$/;\nconst valid = t.length >= 1 && t.length <= 128 && e.length <= 254 && emailRe.test(e);\nconst lidOk = valid && lidRe.test(t);\n\nreturn [{\n  json: {\n    valid: valid ? 'true' : 'false',\n    lead_id: lidOk ? t : '',\n    email: e,\n  },\n}];"
+      }
+    },
+    {
+      "id": "if-val-1",
+      "name": "PayloadValid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        740,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "operation": "equal",
+              "value1": "={{ $json.valid }}",
+              "value2": "true"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ew-lw-1",
+      "name": "LedgerOptOut",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        4520,
+        240
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cb1QcZ6LBQ1fqlDp"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "resp-unsub-1",
+      "name": "RespondOK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        5000,
+        240
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "respondWith": "json",
+        "responseBody": "{\"ok\":true}"
+      }
+    },
+    {
+      "id": "resp-400-1",
+      "name": "Respond400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        740,
+        540
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 400
+        },
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"invalid_payload\"}"
+      }
+    },
+    {
+      "id": "note-unsub-1",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        80
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## 1. Security Gate\nChecks `X-Booking-Secret` through Header Auth. A missing or wrong secret is rejected with `403` and nothing downstream runs.",
+        "height": 420,
+        "width": 360
+      }
+    },
+    {
+      "id": "wf2-note-2",
+      "name": "Note Validate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        460,
+        80
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 2. Validate Payload\nAccepts `{ t, e }` only: token length and email shape. Invalid input returns `400`; a well-formed token that is not a Lid id returns the same `200` with no lookup.",
+        "height": 720,
+        "width": 800
+      }
+    },
+    {
+      "id": "wf2-note-3",
+      "name": "Note Resolve",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        80
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 3. Resolve Lead\nReads every ledger row for the lid and takes the stored contact id plus the ledger's service/segment. No contact id means a GHL lookup is required.",
+        "height": 560,
+        "width": 520
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-000000000001",
+      "name": "LookupLidRows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        1360,
+        320
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "lead_id",
+              "keyValue": "={{ $json.lead_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "returnAll": true,
+        "operation": "get",
+        "options": {}
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-000000000002",
+      "name": "ResolveLookup",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: collapse the lid's ledger rows into the contact id plus the canonical service/segment, and decide whether GHL must be searched\nconst t = $('ValidatePayload').first().json || {};\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.id);\nrows.sort((a, b) => Number(a.id) - Number(b.id));\nconst pick = (f) => {\n  for (const r of rows) {\n    const v = r[f];\n    if (typeof v === 'string' && v.trim() !== '') return v.trim();\n  }\n  return '';\n};\nconst lead_id = String(t.lead_id || '');\nconst contact_id = pick('ghl_contact_id');\n\nreturn [{\n  json: {\n    lead_id,\n    email: String(t.email || ''),\n    contact_id,\n    has_contact: contact_id !== '',\n    needs_search: contact_id === '' && lead_id !== '',\n    ledger_service_key: pick('service_key'),\n    ledger_segment: pick('segment'),\n    ledger_rows: rows.length,\n  },\n}];"
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-000000000003",
+      "name": "NeedsSearch",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1940,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "a8f1c2d4-1111-4a1b-9c2d-000000000031",
+              "leftValue": "={{ $json.needs_search }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-000000000004",
+      "name": "SearchContact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2180,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/contacts/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ locationId: 'sBOsNPFLtW9D7yanTgLg', page: 1, pageLimit: 20, filters: [{ field: 'customFields.I1Fr88I8cCP2jgFR54qC', operator: 'eq', value: $('ResolveLookup').first().json.lead_id }] }) }}"
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-000000000005",
+      "name": "PickContact",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: the custom-field search can return several contacts; prefer the one whose email matches e, else fall back to the first hit\nconst src = $('ResolveLookup').first().json;\nconst body = $json || {};\nconst list = Array.isArray(body.contacts) ? body.contacts : (Array.isArray(body) ? body : []);\nconst email = String(src.email || '').trim().toLowerCase();\nconst hit = list.find((c) => String((c && c.email) || '').trim().toLowerCase() === email) || list[0] || null;\nconst contact_id = hit && hit.id ? String(hit.id) : '';\n\nreturn [{\n  json: Object.assign({}, src, { contact_id, has_contact: contact_id !== '', search_hits: list.length }),\n}];"
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-000000000006",
+      "name": "HasContact",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2660,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "a8f1c2d4-1111-4a1b-9c2d-000000000061",
+              "leftValue": "={{ $json.has_contact }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-000000000007",
+      "name": "GetContact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2900,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contact_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-000000000008",
+      "name": "VerifyIdentity",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3140,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: the token grants an unsubscribe only when the supplied email matches the resolved contact (trimmed, case-insensitive, primary or additional); also derives the opt-out service_key/segment from the lid's ledger rows or the contact, omitting any value that is not in the frozen enum\nconst src = $('ResolveLookup').first().json;\nconst body = $json || {};\nconst contact = body.contact || body;\nconst cf = Array.isArray(contact.customFields) ? contact.customFields : [];\nconst cfv = (id) => {\n  const f = cf.find((x) => x && (x.id === id || x.key === id));\n  if (!f) return '';\n  const v = f.value !== undefined ? f.value : f.fieldValue;\n  return String(v === undefined || v === null ? '' : v).trim();\n};\nconst SEGMENTS = ['unaccepted_plan', 'overdue_recall', 'stale_inquiry', 'direct_intake', 'referral_credit'];\nconst SERVICES = ['hygiene_recall', 'new_patient_exam', 'invisalign_consult', 'implant_consult', 'emergency_visit'];\nconst emailOf = (x) => {\n  if (x && typeof x === 'object') x = x.email !== undefined ? x.email : x.value;\n  return String(x === undefined || x === null ? '' : x).trim().toLowerCase();\n};\nconst requested = String(src.email || '').trim().toLowerCase();\nconst known = [emailOf(contact.email)];\nfor (const list of [contact.additionalEmails, contact.additionalEmailsArr]) {\n  if (Array.isArray(list)) for (const x of list) known.push(emailOf(x));\n}\nconst match = known.filter((x) => x !== '').includes(requested);\n\nconst tags = Array.isArray(contact.tags) ? contact.tags.map(String) : [];\nconst svcTag = tags.filter((t) => t.startsWith('svc:')).map((t) => t.slice(4).trim())[0] || '';\nlet service_key = String(src.ledger_service_key || '').trim() || svcTag;\nif (!SERVICES.includes(service_key)) service_key = '';\nlet segment = String(src.ledger_segment || '').trim() || cfv('s1e9Tce4Md98BzmYfrky');\nif (!SEGMENTS.includes(segment)) segment = '';\n\nreturn [{\n  json: {\n    match,\n    lead_id: src.lead_id,\n    contact_id: contact.id ? String(contact.id) : src.contact_id,\n    service_key,\n    segment,\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-000000000009",
+      "name": "IdentityOk",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3140,
+        480
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "a8f1c2d4-1111-4a1b-9c2d-000000000091",
+              "leftValue": "={{ $json.match }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-00000000000a",
+      "name": "PrepareGhlOptOut",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        3560,
+        240
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a8f1c2d4-1111-4a1b-9c2d-0000000000a1",
+              "name": "op",
+              "value": "opt_out",
+              "type": "string"
+            },
+            {
+              "id": "a8f1c2d4-1111-4a1b-9c2d-0000000000a2",
+              "name": "contact_id",
+              "value": "={{ $('VerifyIdentity').first().json.contact_id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-00000000000b",
+      "name": "GhlOptOut",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        3800,
+        240
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "Q6WlRznA4KguRyjx"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-00000000000c",
+      "name": "Note Identity",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1900,
+        80
+      ],
+      "parameters": {
+        "color": 6,
+        "content": "## 4. Prove Identity\nFinds the GHL contact (ledger id, else `lead_id` custom-field search) and compares `e` with the primary or any additional contact email. No contact replies `200`; a known contact with no email match replies the same `200` and sends one `unsub_email_mismatch` alert.",
+        "height": 860,
+        "width": 1560
+      }
+    },
+    {
+      "id": "a8f1c2d4-1111-4a1b-9c2d-00000000000d",
+      "name": "Note Writes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3520,
+        80
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 5. Opt Out & Reply\nGHL `opt_out` runs first (DND, `opted_out`, drop `send:*`), then `opt_out_lead` sweeps the ledger. A ledger refusal alerts `unsub_ledger_<result>` and still replies `200` because GHL is already unsubscribed; a GHL failure alerts `unsub_ghl_failed` and replies `503` with no ledger write.",
+        "height": 980,
+        "width": 1800
+      }
+    },
+    {
+      "id": "ba22a5ee-80b5-444c-afcf-62eb2fe72376",
+      "name": "LeadIdPresent",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        980,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "46253e76-4d7b-4519-ab59-330886b78057",
+              "leftValue": "={{ ($json.lead_id || '') !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "24b3a009-063e-49dd-9580-ec905298db45",
+      "name": "GhlOk",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4040,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "4fc7a968-c3df-4818-84f4-eac2a0f645e6",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8cb06abb-01e9-431a-b004-4e585778be74",
+      "name": "LedgerOk",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4760,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "20b73414-67a5-41c8-bd9d-d710c40dae32",
+              "leftValue": "={{ $json.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "809d372a-3a86-4b4d-83bb-72686c51d5b7",
+      "name": "PrepareLedgerOptOut",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        4280,
+        240
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify(Object.assign({ op: 'opt_out_lead', lead_id: $('VerifyIdentity').first().json.lead_id }, $('VerifyIdentity').first().json.service_key ? { service_key: $('VerifyIdentity').first().json.service_key } : {}, $('VerifyIdentity').first().json.segment ? { segment: $('VerifyIdentity').first().json.segment } : {})) }}"
+      }
+    },
+    {
+      "id": "87b22c25-d497-49bb-94dc-eb3b2a82cfce",
+      "name": "AlertEmailMismatchInput",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2420,
+        760
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c084bd88-e5d8-4bd5-a667-43492f377ae8",
+              "name": "kind",
+              "value": "workflow_error",
+              "type": "string"
+            },
+            {
+              "id": "6f33b0c0-7d7f-4e25-b363-927393849cd8",
+              "name": "lid",
+              "value": "={{ $('VerifyIdentity').first().json.lead_id }}",
+              "type": "string"
+            },
+            {
+              "id": "7baeee9f-cdca-4985-9b8e-b81eadc27bd4",
+              "name": "workflow",
+              "value": "Dental-Unsubscribe-Handler",
+              "type": "string"
+            },
+            {
+              "id": "6ebaade1-bce6-42a7-afeb-8490c87b4b5c",
+              "name": "detail_code",
+              "value": "unsub_email_mismatch",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "623cec40-30b4-478a-9a7d-8dac08c81fee",
+      "name": "AlertEmailMismatch",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2660,
+        760
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "dcbe99ea-e287-47c2-a35c-8db673f3e370",
+      "name": "AlertGhlInput",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        4040,
+        640
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "88cdddc5-792c-44c4-af6a-7e16a618751e",
+              "name": "kind",
+              "value": "workflow_error",
+              "type": "string"
+            },
+            {
+              "id": "2f9a7992-4046-4c96-b077-223952df37d7",
+              "name": "lid",
+              "value": "={{ $('VerifyIdentity').first().json.lead_id }}",
+              "type": "string"
+            },
+            {
+              "id": "755240fd-73c1-4d2e-9189-6f2cde8ddf61",
+              "name": "workflow",
+              "value": "Dental-Unsubscribe-Handler",
+              "type": "string"
+            },
+            {
+              "id": "6c2a3b15-0135-430f-8609-d45c4f613a40",
+              "name": "detail_code",
+              "value": "unsub_ghl_failed",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "57706781-f595-400b-afea-9528f2e00e62",
+      "name": "AlertGhlFailed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4280,
+        640
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "84130278-b732-485e-9140-754c28eca12b",
+      "name": "Respond503",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        4520,
+        640
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 503
+        },
+        "respondWith": "json",
+        "responseBody": "{\"error\":\"ghl_opt_out_failed\"}"
+      }
+    },
+    {
+      "id": "8df42eb6-a4f5-49c1-83af-9c0a030cdbd0",
+      "name": "AlertLedgerInput",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        4520,
+        880
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "761d276b-1604-487e-b80d-bc6d3854a5a2",
+              "name": "kind",
+              "value": "workflow_error",
+              "type": "string"
+            },
+            {
+              "id": "701b1ed8-fe12-4210-8230-3e794331b373",
+              "name": "lid",
+              "value": "={{ $('VerifyIdentity').first().json.lead_id }}",
+              "type": "string"
+            },
+            {
+              "id": "8e32cbf0-36fd-406b-92b8-7dd0418edb1f",
+              "name": "workflow",
+              "value": "Dental-Unsubscribe-Handler",
+              "type": "string"
+            },
+            {
+              "id": "e06a21d4-7e60-478f-9e2c-f3e34f3a827d",
+              "name": "detail_code",
+              "value": "={{ 'unsub_ledger_' + $('LedgerOptOut').first().json.result }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "c7d8a5d5-3d56-424a-aeaf-6c95409dc0b0",
+      "name": "AlertLedgerFailed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        4760,
+        880
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "ValidatePayload",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "ValidatePayload": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "PayloadValid",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "PayloadValid": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "LeadIdPresent",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "Respond400",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "LeadIdPresent": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "LookupLidRows",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "RespondOK",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "LookupLidRows": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "ResolveLookup",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "ResolveLookup": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "NeedsSearch",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "NeedsSearch": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "SearchContact",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "HasContact",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "SearchContact": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "PickContact",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "PickContact": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "HasContact",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "HasContact": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "GetContact",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "RespondOK",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "GetContact": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "VerifyIdentity",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "VerifyIdentity": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "IdentityOk",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "IdentityOk": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "PrepareGhlOptOut",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "AlertEmailMismatchInput",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "AlertEmailMismatchInput": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "AlertEmailMismatch",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "AlertEmailMismatch": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "RespondOK",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "PrepareGhlOptOut": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "GhlOptOut",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "GhlOptOut": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "GhlOk",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "AlertGhlInput",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "GhlOk": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "PrepareLedgerOptOut",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "AlertGhlInput",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "AlertGhlInput": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "AlertGhlFailed",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "AlertGhlFailed": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Respond503",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "PrepareLedgerOptOut": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "LedgerOptOut",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "LedgerOptOut": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "LedgerOk",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "LedgerOk": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "RespondOK",
+            "type": "main"
+          }
+        ],
+        [
+          {
+            "index": 0,
+            "node": "AlertLedgerInput",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "AlertLedgerInput": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "AlertLedgerFailed",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "AlertLedgerFailed": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "RespondOK",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

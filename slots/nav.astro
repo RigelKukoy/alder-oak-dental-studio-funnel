@@ -1,0 +1,509 @@
+---
+// The floating nav belongs to pages that can anchor back into the homepage. /book renders the
+// same bar in route mode: section links point at "/#...", and its CTA focuses the on-page wizard
+// because that page has no booking dialog to open.
+const path = Astro.url.pathname;
+const isHome = path === "/";
+const isBook = /^\/book(?:\/|\/index\.html)?$/.test(path);
+const showNav = isHome || isBook;
+const anchor = (hash: string) => (isHome ? hash : `/${hash}`);
+---
+
+{
+  showNav && (
+    <nav class="aod-nav" aria-label="Primary" data-aod-nav data-aod-mode={isHome ? "home" : "book"}>
+      <div class="aod-nav__bar" data-aod-bar>
+        <a class="aod-nav__brand" href="/" aria-label="Alder &amp; Oak — home">
+          <img
+            class="aod-nav__mark"
+            src="/brand/alder-oak-mark-white.svg"
+            alt=""
+            width="22"
+            height="22"
+            aria-hidden="true"
+          />
+          <img
+            class="aod-nav__wordmark"
+            src="/brand/alder-oak-wordmark-white.svg"
+            alt="Alder &amp; Oak"
+            height="17"
+          />
+        </a>
+        <ul class="aod-nav__links">
+          <li><a href={anchor("#services")}>Services</a></li>
+          <li><a href={anchor("#why")}>Why Us</a></li>
+          <li><a href={anchor("#about")}>About</a></li>
+          <li><a href={anchor("#reviews")}>Reviews</a></li>
+          <li><a href={anchor("#faq")}>FAQ</a></li>
+        </ul>
+        <div class="aod-nav__right">
+          <a class="aod-nav__phone" href="tel:+15035550194">(503) 555-0194</a>
+          <a class="aod-nav__cta" href={isHome ? "#book" : "#book-page-heading"} data-aod-book>
+            Book a visit
+            <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path
+                d="M3.5 10.5 10.5 3.5M5 3.5h5.5V9"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </a>
+          <button
+            class="aod-nav__toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="aod-nav-panel"
+            aria-label="Open menu"
+            data-aod-toggle
+          >
+            <svg class="aod-nav__icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                class="aod-nav__icon-bar aod-nav__icon-bar--top"
+                d="M4 9h16"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+              <path
+                class="aod-nav__icon-bar aod-nav__icon-bar--bottom"
+                d="M4 15h16"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+        <!-- The menu is the bar itself growing: same rounded dark shell, no second panel. -->
+        <div class="aod-nav__drawer" id="aod-nav-panel" data-aod-panel>
+          <div class="aod-nav__drawer-clip">
+            <div class="aod-nav__drawer-inner">
+              <ul class="aod-nav__drawer-links">
+                <li><a href={anchor("#services")}>Services</a></li>
+                <li><a href={anchor("#why")}>Why Us</a></li>
+                <li><a href={anchor("#about")}>About</a></li>
+                <li><a href={anchor("#reviews")}>Reviews</a></li>
+                <li><a href={anchor("#faq")}>FAQ</a></li>
+              </ul>
+              <a class="aod-nav__drawer-phone" href="tel:+15035550194">(503) 555-0194</a>
+              <a class="aod-nav__drawer-cta" href={isHome ? "#book" : "#book-page-heading"} data-aod-book>Book a visit</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </nav>
+  )
+}
+
+<script>
+  const nav = document.querySelector<HTMLElement>("[data-aod-nav]");
+  const bar = nav?.querySelector<HTMLElement>("[data-aod-bar]");
+  const toggle = nav?.querySelector<HTMLButtonElement>("[data-aod-toggle]");
+  const panel = nav?.querySelector<HTMLElement>("[data-aod-panel]");
+
+  const isOpen = () => toggle?.getAttribute("aria-expanded") === "true";
+
+  // Open state lives on the bar itself: the shell grows downward and the icon morphs to a close.
+  const setOpen = (open: boolean, returnFocus = false) => {
+    if (!toggle || !bar || !panel) return;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    if (open) bar.setAttribute("data-open", "");
+    else bar.removeAttribute("data-open");
+    // Lock the page while the drawer is open so the menu scrolls, not the page.
+    document.documentElement.classList.toggle("aod-nav-locked", open);
+    if (!open && returnFocus) toggle.focus();
+  };
+
+  toggle?.addEventListener("click", () => setOpen(!isOpen()));
+
+  // A link tap closes first (releasing the scroll lock), then the anchor scrolls.
+  panel?.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("a")) setOpen(false);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && isOpen()) setOpen(false, true);
+  });
+
+  // Tap outside the bar closes it.
+  document.addEventListener("click", (event) => {
+    if (!isOpen()) return;
+    if (event.target instanceof Node && nav?.contains(event.target)) return;
+    setOpen(false);
+  });
+
+  // The layout rule hides the toggle above 860px; close any drawer left open when crossing back.
+  const wide = matchMedia("(min-width: 861px)");
+  wide.addEventListener("change", (event) => {
+    if (event.matches) setOpen(false);
+  });
+
+  // On the homepage the booking section owns the dialog: it opens once the hash jump lands.
+  // On /book the wizard is already on the page, so the same CTA focuses its current step.
+  const mode = nav?.dataset.aodMode;
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-aod-book]")) {
+    if (mode === "book") {
+      link.addEventListener("click", (event) => {
+        event.preventDefault();
+        const wizard = document.querySelector<HTMLElement>("[data-bw]");
+        const title = wizard?.querySelector<HTMLElement>("[data-bw-step]:not([hidden]) [data-bw-title]");
+        const target = title ?? wizard;
+        if (!target) return;
+        target.scrollIntoView({ behavior: "auto", block: "center" });
+        target.focus({ preventScroll: true });
+      });
+      continue;
+    }
+    link.addEventListener("click", () => {
+      requestAnimationFrame(() => {
+        window.dispatchEvent(new CustomEvent("aod:book-open"));
+      });
+    });
+  }
+  // Hide navbar smoothly when scrolling down, reappear when scrolling up
+  let lastY = window.scrollY;
+  let ticking = false;
+  const updateNavVisibility = () => {
+    ticking = false;
+    if (!nav) return;
+    if (isOpen()) {
+      nav.removeAttribute("data-hidden");
+      return;
+    }
+    const y = window.scrollY;
+    const delta = y - lastY;
+    if (y > 96 && delta > 6) {
+      nav.setAttribute("data-hidden", "");
+    } else if (delta < -6 || y <= 40) {
+      nav.removeAttribute("data-hidden");
+    }
+    lastY = y;
+  };
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(updateNavVisibility);
+      }
+    },
+    { passive: true }
+  );
+
+  // Smooth scroll & center target section when clicking any homepage anchor link.
+  // For Why Us, About Us, and Book, scroll directly to their visual stage/card.
+  if (mode === "home") {
+    const stageTargets: Record<string, string> = {
+      "#why": "#why .why__stage",
+      "#about": "#about .about__split",
+      "#book": "#book .book-card",
+    };
+    for (const anchorLink of document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
+      anchorLink.addEventListener("click", (event) => {
+        const hash = anchorLink.getAttribute("href");
+        if (!hash || hash.length < 2) return;
+        const selector = stageTargets[hash] ?? hash;
+        const target = document.querySelector<HTMLElement>(selector);
+        if (!target) return;
+        event.preventDefault();
+        setOpen(false);
+        requestAnimationFrame(() => {
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+        history.replaceState(null, "", hash);
+      });
+    }
+  }
+</script>
+
+<style>
+  /* Only the rounded bar paints. The fixed wrapper stays transparent, so the page shows through
+   * around it — no band, no shadow. */
+  .aod-nav {
+    position: fixed;
+    top: var(--space-md);
+    inset-inline: 0;
+    z-index: 100;
+    font-family: var(--font-body);
+    pointer-events: none;
+    background: transparent;
+    transition:
+      transform 320ms var(--ease-out),
+      opacity 260ms var(--ease-out);
+  }
+  .aod-nav[data-hidden] {
+    transform: translateY(calc(-100% - var(--space-lg)));
+    opacity: 0;
+    pointer-events: none;
+  }
+  .aod-nav__bar {
+    pointer-events: auto;
+    width: min(94vw, 1400px);
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    /* Column-only: a row gap would keep 8px of height while the drawer row is collapsed. */
+    column-gap: var(--space-md);
+    row-gap: 0;
+    padding: var(--space-2xs) var(--space-2xs) var(--space-2xs) var(--space-lg);
+    background: color-mix(in oklab, var(--color-surface-dark) 96%, transparent);
+    backdrop-filter: blur(var(--space-sm));
+    -webkit-backdrop-filter: blur(var(--space-sm));
+    color: var(--color-text-on-dark);
+    border: 1px solid color-mix(in oklab, var(--color-text-on-dark) 14%, transparent);
+    border-radius: var(--radius-pill);
+    transition: border-radius 320ms var(--ease-out);
+  }
+  .aod-nav__brand {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-xs);
+    color: var(--color-text-on-dark);
+    text-decoration: none;
+  }
+  .aod-nav__mark {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    display: block;
+  }
+  .aod-nav__wordmark {
+    height: 17px;
+    width: auto;
+    display: block;
+  }
+  .aod-nav__links {
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .aod-nav__links a {
+    display: inline-block;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-pill);
+    color: color-mix(in oklab, var(--color-text-on-dark) 88%, transparent);
+    font-size: 16px;
+    font-weight: var(--font-weight-semibold);
+    text-decoration: none;
+    transition:
+      color 180ms var(--ease-out),
+      background 180ms var(--ease-out);
+  }
+  .aod-nav__links a:hover {
+    color: var(--color-text-on-dark);
+    background: color-mix(in oklab, var(--color-text-on-dark) 10%, transparent);
+  }
+  .aod-nav__right {
+    justify-self: end;
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  .aod-nav__phone {
+    padding-inline: var(--space-xs);
+    color: color-mix(in oklab, var(--color-text-on-dark) 82%, transparent);
+    font-size: 14px;
+    font-weight: var(--font-weight-medium);
+    white-space: nowrap;
+    text-decoration: none;
+  }
+  .aod-nav__phone:hover {
+    color: var(--color-text-on-dark);
+  }
+  .aod-nav__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding: var(--space-sm) var(--space-lg);
+    border-radius: var(--radius-pill);
+    background: var(--color-cta-orange);
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: var(--font-weight-semibold);
+    line-height: 1;
+    white-space: nowrap;
+    text-decoration: none;
+    transition:
+      background 180ms var(--ease-out),
+      transform 140ms var(--ease-out);
+  }
+  .aod-nav__cta svg {
+    width: 13px;
+    height: 13px;
+    transition: transform 200ms var(--ease-out);
+  }
+  .aod-nav__cta:hover {
+    background: var(--color-cta-orange-hover);
+  }
+  .aod-nav__cta:hover svg {
+    transform: translate(2px, -2px);
+  }
+  .aod-nav__cta:active {
+    transform: scale(0.97);
+  }
+  .aod-nav__toggle {
+    display: none;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid color-mix(in oklab, var(--color-text-on-dark) 18%, transparent);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--color-text-on-dark);
+    cursor: pointer;
+  }
+  .aod-nav__toggle svg {
+    width: 22px;
+    height: 22px;
+  }
+  /* Two lines that fold into one X around the icon centre. */
+  .aod-nav__icon-bar {
+    transform-box: view-box;
+    transform-origin: 50% 50%;
+    transition: transform 280ms var(--ease-out);
+  }
+  .aod-nav__bar[data-open] .aod-nav__icon-bar--top {
+    transform: translateY(3px) rotate(45deg);
+  }
+  .aod-nav__bar[data-open] .aod-nav__icon-bar--bottom {
+    transform: translateY(-3px) rotate(-45deg);
+  }
+  .aod-nav a:focus-visible,
+  .aod-nav button:focus-visible {
+    outline: 2px solid var(--color-accent-sage);
+    outline-offset: 3px;
+  }
+  /* Drawer: row 2 of the bar, collapsed to 0fr and expanded to 1fr when open. */
+  .aod-nav__drawer {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-rows: 0fr;
+    min-height: 0;
+    opacity: 0;
+    visibility: hidden;
+    overflow: hidden;
+    transition:
+      grid-template-rows 340ms var(--ease-out),
+      opacity 260ms var(--ease-out),
+      visibility 340ms;
+  }
+  .aod-nav__bar[data-open] .aod-nav__drawer {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+  }
+  .aod-nav__drawer-clip {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .aod-nav__drawer-inner {
+    max-height: calc(100svh - 140px);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-sm) var(--space-lg) var(--space-lg);
+  }
+  .aod-nav__drawer-links {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .aod-nav__drawer-links li + li {
+    border-top: thin solid color-mix(in oklab, var(--color-text-on-dark) 12%, transparent);
+  }
+  .aod-nav__drawer-links a {
+    display: flex;
+    align-items: center;
+    min-height: 52px;
+    color: var(--color-text-on-dark);
+    font-size: 19px;
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+  .aod-nav__drawer-phone {
+    margin-top: var(--space-sm);
+    padding-block: var(--space-sm);
+    color: var(--color-accent-sage);
+    font-size: 17px;
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+  }
+  .aod-nav__drawer-cta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    margin-top: var(--space-xs);
+    border-radius: var(--radius-pill);
+    background: var(--color-cta-orange);
+    color: #ffffff;
+    font-size: 17px;
+    font-weight: var(--font-weight-semibold);
+    text-decoration: none;
+    transition: background 180ms var(--ease-out), transform 140ms var(--ease-out);
+  }
+  .aod-nav__drawer-cta:active {
+    background: var(--color-cta-orange-hover);
+    transform: scale(0.97);
+  }
+  :global(html.aod-nav-locked) {
+    overflow: hidden;
+  }
+  @media (min-width: 861px) {
+    .aod-nav__drawer {
+      display: none;
+    }
+  }
+  @media (max-width: 1023px) {
+    /* 861–1023px: full link row plus brand, phone and CTA only fit on one line at compact sizes. */
+    .aod-nav__bar {
+      column-gap: var(--space-xs);
+      padding-left: var(--space-md);
+    }
+    .aod-nav__word {
+      font-size: 17px;
+    }
+    .aod-nav__links a {
+      padding: var(--space-xs);
+      font-size: 14px;
+    }
+    .aod-nav__phone {
+      padding-inline: var(--space-2xs);
+      font-size: 13px;
+    }
+    .aod-nav__cta {
+      padding: var(--space-sm) var(--space-md);
+      font-size: 14px;
+    }
+  }
+  @media (max-width: 860px) {
+    .aod-nav__links,
+    .aod-nav__phone {
+      display: none;
+    }
+    .aod-nav__bar {
+      grid-template-columns: 1fr auto;
+      padding-left: var(--space-md);
+    }
+    .aod-nav__bar[data-open] {
+      border-radius: var(--radius-card);
+    }
+    /* The drawer carries the full-width Book a visit button; the pill CTA would duplicate it. */
+    .aod-nav__bar[data-open] .aod-nav__cta {
+      display: none;
+    }
+    .aod-nav__toggle {
+      display: grid;
+    }
+  }
+</style>

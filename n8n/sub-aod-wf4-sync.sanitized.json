@@ -1,0 +1,1762 @@
+﻿{
+  "name": "AOD-WF4-Sync",
+  "nodes": [
+    {
+      "id": "c70fd865-ca82-4c25-8027-fce3dad65f9a",
+      "name": "When Executed by Another Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        40,
+        80
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "e0134249-b0b8-45b1-94bf-e427293b324d",
+      "name": "Init tick",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        220
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: derive the 20-minute look-back window and the frozen GHL ids once per tick\nconst now = new Date();\nreturn [{ json: {\n  window_from: new Date(now.getTime() - 20 * 60 * 1000).toISOString(),\n  window_to: now.toISOString(),\n  lookback_minutes: 20,\n  location_id: 'sBOsNPFLtW9D7yanTgLg',\n  pipeline_id: 'aQcqvAVX81F6DrhxCrJ7',\n  stage_won: '02152681-31a5-422f-908d-b837bf7e5264',\n  lead_id_field: 'I1Fr88I8cCP2jgFR54qC',\n  referred_by_field: 'AxDMSnddEPVIOx6fKQK3',\n} }];"
+      }
+    },
+    {
+      "id": "9f3e1e6b-2548-4ea0-a826-7d5e7159831c",
+      "name": "Apply opt-out event",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1960,
+        140
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vlUjHPEdVwuiPiMa"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "672ee238-4a11-450d-a299-b52c340ec2cc",
+      "name": "Decide opt-out",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: reduce each I7 result to a single branch flag for the alert path\nconst r = $json || {};\nreturn { json: {\n  failed: r.ok !== true,\n  ok: r.ok === true,\n  applied: r.applied === true,\n  lead_id: String(r.lead_id || ''),\n  action: String(r.action || ''),\n  reason: String(r.reason || ''),\n} };"
+      }
+    },
+    {
+      "id": "d2a3c1ac-cd4b-4cd3-a084-ca3f84512a31",
+      "name": "Opt-out failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2480,
+        140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "66557141-763e-4d53-aa73-158d96eb36ee",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "78980e57-0ad8-4c1f-abea-d4678c8dfa7b",
+      "name": "Prep opt-out alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2740,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: build the fixed I5 payload; lid is included only when it is a valid Lid\nconst d = $json || {};\nconst out = { kind: 'poll_failure', workflow: 'AOD-WF4-Sync', detail_code: 'opt_out_apply_failed' };\nif (/^aod_[a-z0-9]{6,12}$/.test(String(d.lead_id || ''))) out.lid = d.lead_id;\nreturn { json: out };"
+      }
+    },
+    {
+      "id": "65bfa613-e28c-4e1e-9a76-23c553efdfc7",
+      "name": "Raise opt-out alert",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3260,
+        40
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "kind": "={{ $json.kind }}",
+            "lid": "={{ $json.lid || '' }}",
+            "workflow": "={{ $json.workflow }}",
+            "detail_code": "={{ $json.detail_code }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "77d7de92-6206-43be-8189-8edbbb6f5fd9",
+      "name": "Search won opps",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput",
+      "position": [
+        4020,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/opportunities/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ locationId: $json.location_id, limit: 500, page: 1, filters: [{ field: 'pipeline_id', operator: 'eq', value: $json.pipeline_id }, { field: 'pipeline_stage_id', operator: 'eq', value: $json.stage_won }, { field: 'status', operator: 'eq', value: 'won' }, { field: 'date_updated', operator: 'range', value: { gte: $json.window_from } }], sort: [{ field: 'date_updated', direction: 'asc' }] }) }}"
+      }
+    },
+    {
+      "id": "bda9f999-046d-4b98-9674-23e167526cdd",
+      "name": "Select new wins",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4280,
+        140
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: keep only Won opportunities changed inside the look-back window, and surface page overflow\nconst tick = $('Init tick').first().json;\nconst resp = $input.first().json || {};\nconst rows = Array.isArray(resp.opportunities) ? resp.opportunities : [];\nconst from = Date.parse(tick.window_from);\nconst out = [];\nfor (const o of rows) {\n  if (!o || !o.id || !o.contactId) continue;\n  const ts = Date.parse(o.lastStatusChangeAt || o.updatedAt || '');\n  if (Number.isFinite(ts) && Number.isFinite(from) && ts < from) continue;\n  out.push({ json: {\n    event_kind: 'credit',\n    opportunity_id: String(o.id),\n    contact_id: String(o.contactId),\n    occurred_at: new Date(Number.isFinite(ts) ? ts : Date.now()).toISOString(),\n  } });\n}\nconst rawTotal = resp.total !== undefined ? resp.total : (resp.meta ? resp.meta.total : undefined);\nconst total = rawTotal === undefined ? NaN : Number(rawTotal);\nif (Number.isFinite(total) && total > rows.length) {\n  out.push({ json: { event_kind: 'overflow', total, returned: rows.length } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "92401e3c-1243-4c6f-b1f4-731c278015b3",
+      "name": "Route win event",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        4540,
+        140
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.event_kind === 'credit' ? 0 : 1 }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "ce5f37b1-0cea-4b5f-b4a8-e34990bad9cf",
+      "name": "Prep win overflow",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4280,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: fixed I5 payload when a won-opportunity poll page is truncated\nreturn { json: { kind: 'poll_failure', workflow: 'AOD-WF4-Sync', detail_code: 'opportunity_page_overflow' } };"
+      }
+    },
+    {
+      "id": "191c2471-80ba-4f3c-9bc5-111f05d7f38a",
+      "name": "Fetch referred contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4980,
+        140
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contact_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "04ebc77c-07d0-481e-8a78-a6ae4dec2968",
+      "name": "Plan credit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5240,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: map each Won opportunity to one referral-credit candidate from the referred contact\nconst opp = $('Route win event').item.json;\nconst body = ($json && $json.contact) ? $json.contact : ($json || {});\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst SERVICES = ['hygiene_recall','new_patient_exam','invisalign_consult','implant_consult','emergency_visit'];\nconst cf = Array.isArray(body.customFields) ? body.customFields : [];\nconst cfGet = (id) => {\n  const hit = cf.find((f) => f && f.id === id);\n  return hit ? String(hit.value !== undefined ? hit.value : (hit.fieldValue || '')).trim() : '';\n};\nconst referrer = cfGet('AxDMSnddEPVIOx6fKQK3');\nconst referred = cfGet('I1Fr88I8cCP2jgFR54qC');\nif (!LID.test(referrer) || !LID.test(referred)) return null;\nconst tags = Array.isArray(body.tags) ? body.tags.map(String) : [];\nconst svcTag = tags.find((t) => t.startsWith('svc:'));\nconst svc = svcTag ? svcTag.slice(4) : '';\nconst valid = SERVICES.includes(svc);\nreturn { json: {\n  event_kind: valid ? 'credit_ready' : 'credit_no_service',\n  referrer_lid: referrer,\n  referred_lid: referred,\n  opportunity_id: String(opp.opportunity_id || ''),\n  occurred_at: opp.occurred_at,\n  service_key: valid ? svc : '',\n} };"
+      }
+    },
+    {
+      "id": "15f98a39-ccd2-4e01-95e2-baf7e4ab3d68",
+      "name": "Route credit",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        5500,
+        140
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.event_kind === 'credit_ready' ? 0 : 1 }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "176baf0e-dfde-416c-a0a2-a086948d71f9",
+      "name": "Write credit row",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        5980,
+        140
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cb1QcZ6LBQ1fqlDp"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "d16748b3-85c6-410a-bdbe-185fa44d85bf",
+      "name": "Decide credit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6240,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: only a row written (or already present) by this tick can carry the referrer tag; repeats retry the tag\nconst r = $json || {};\nconst src = $('Prep credit write').item.json;\nreturn { json: {\n  inserted: r.ok === true && r.result === 'inserted',\n  ok: r.ok === true,\n  reason: String(r.result || ''),\n  tag_candidate: r.ok === true && (r.result === 'inserted' || r.result === 'skipped_existing'),\n  referrer_lid: src.lead_id,\n  referred_lid: src.referred_by,\n  campaign_id: src.campaign_id,\n} };"
+      }
+    },
+    {
+      "id": "7bc1e57e-fcd5-412a-a535-4671d49f51c1",
+      "name": "Credit eligible?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        6500,
+        140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d68a58ef-2d7e-4483-8cfb-12981d4c344a",
+              "leftValue": "={{ $json.tag_candidate }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "018877f4-744c-4618-a89d-c8db0c663a30",
+      "name": "Search referrer contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "position": [
+        7800,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/contacts/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ locationId: $('Init tick').first().json.location_id, pageLimit: 1, page: 1, filters: [{ field: 'customFields.I1Fr88I8cCP2jgFR54qC', operator: 'eq', value: $json.referrer_lid }] }) }}"
+      }
+    },
+    {
+      "id": "a96dfb1c-e359-42dc-886e-24366e393b50",
+      "name": "Resolve search referrer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8060,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: take the search hit (or the absorbed HTTP-error item) and expose tag state so the retry path can skip a duplicate write\nconst src = $('Resolve referrers').item.json;\nconst raw = $json || {};\nconst list = Array.isArray(raw.contacts) ? raw.contacts : [];\nconst hit = list.find((c) => c && c.id);\nconst tags = (hit && Array.isArray(hit.tags)) ? hit.tags.map(String) : [];\nconst lookupFailed = raw.error !== undefined && raw.error !== null;\nreturn { json: {\n  referrer_contact_id: hit ? String(hit.id) : '',\n  already_tagged: tags.includes('referral:credit_earned'),\n  referrer_lid: src.referrer_lid,\n  referred_lid: src.referred_lid,\n  campaign_id: src.campaign_id,\n  alerted: src.alerted,\n  credit_event_key: src.credit_event_key,\n  via: 'search',\n  referrer_lookup_failed: lookupFailed,\n} };"
+      }
+    },
+    {
+      "id": "88a34c56-64a9-4302-a33f-94dc86b676ed",
+      "name": "Referrer found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        8320,
+        140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "819736fb-8c3d-4b0e-a57c-579fee9e320d",
+              "leftValue": "={{ $json.referrer_contact_id !== '' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "42ac08aa-1a56-4701-b120-e42d66ff1930",
+      "name": "Prep referrer tag",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8840,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: shape the I4 set_fields_then_tag that adds the non-send referral tag\nreturn { json: { op: 'set_fields_then_tag', contact_id: $json.referrer_contact_id, fields: {}, tags: ['referral:credit_earned'] } };"
+      }
+    },
+    {
+      "id": "66622fa7-143b-4a71-8a2a-baf056937d3a",
+      "name": "Tag referrer",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        9100,
+        40
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "Q6WlRznA4KguRyjx"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "24db600d-6e0b-4d25-b3bb-1cfa9e1bef80",
+      "name": "Decide tag",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9360,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: expose the tag write outcome for the tick evidence\nconst r = $json || {};\nreturn { json: { tagged: r.ok === true, contact_id: String(r.contact_id || '') } };"
+      }
+    },
+    {
+      "id": "78a46c8a-31c0-42d6-a6d5-c5e67922023b",
+      "name": "Prep service alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5980,
+        620
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: fixed I5 payload when the referred contact has no usable svc:* tag\nconst d = $json || {};\nconst out = { kind: 'poll_failure', workflow: 'AOD-WF4-Sync', detail_code: 'referral_service_unknown' };\nif (/^aod_[a-z0-9]{6,12}$/.test(String(d.referrer_lid || ''))) out.lid = d.referrer_lid;\nreturn { json: out };"
+      }
+    },
+    {
+      "id": "d261e0fe-bf55-4a7c-845f-7277a953a0b1",
+      "name": "Prep referrer alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6240,
+        780
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: fixed I5 payload raised only after the alert marker was written for this credit row\nconst d = $('Prep alert marker').item.json || {};\nconst out = { kind: 'poll_failure', workflow: 'AOD-WF4-Sync', detail_code: 'referrer_not_in_ghl' };\nif (/^aod_[a-z0-9]{6,12}$/.test(String(d.lead_id || ''))) out.lid = d.lead_id;\nreturn { json: out };"
+      }
+    },
+    {
+      "id": "3b55e1cb-373f-4b7b-97d5-6bf5aaae3453",
+      "name": "Raise credit alert",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        7540,
+        620
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "kind": "={{ $json.kind }}",
+            "lid": "={{ $json.lid || '' }}",
+            "workflow": "={{ $json.workflow }}",
+            "detail_code": "={{ $json.detail_code }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "29ce97ba-ce97-4c7f-8dac-457bd9c254ca",
+      "name": "## 1. Tick window",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "content": "## 1. Tick window\nComputes the 20-minute look-back window and the frozen GHL ids once per tick. Failure path: none — pure computation.",
+        "height": 320,
+        "width": 320,
+        "color": 5
+      }
+    },
+    {
+      "id": "f81cb8f9-7db2-43cf-80fc-c046194de25d",
+      "name": "## 2. Opt-out backstop scan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        380,
+        0
+      ],
+      "parameters": {
+        "content": "## 2. Opt-out backstop scan\nDirect-read backstop for opt-outs made outside the webhook path (manual DND in the GHL UI, or a failed push). Each tick reads the ledger once, keeps every `lead_id` that still has a non-terminal row carrying a `ghl_contact_id` and no `opted_out` row, and checks 25 of them in `lead_id` order from a rotating cursor kept in workflow static data (so each lid is re-read within `ceil(candidates / 25)` ticks — 12 batches at today's 289 lids, about 3 hours at 15-minute ticks). One `GET /contacts/{id}` per lid, batched 3 per 3 seconds with 3 tries. A contact that no longer exists is counted `contact_missing`, any other read error `failed`; neither stops the tick.",
+        "height": 560,
+        "width": 1460,
+        "color": 7
+      }
+    },
+    {
+      "id": "af04efcb-038f-4dce-b3b5-9251640cc7cc",
+      "name": "## 3. Opt-out apply",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1900,
+        0
+      ],
+      "parameters": {
+        "content": "## 3. Opt-out apply\nCalls AOD-Apply-GHL-Event `contact_opted_out` per matched lid so every non-terminal ledger row becomes `opted_out`. A contact whose live `lead_id` differs from the ledger lid is skipped as `lid_mismatch` — the wrong lead is never opted out. Opt-out and win-path poll alerts pass the `Alert gate`, which allows one Slack alert per (kind, detail_code, UTC day), so a refused apply alerts once a day instead of every 15 minutes. Failure path: an I7 infrastructure error still throws to AOD-Error-Alert; the tick's `optout_scan` summary is the terminal item.",
+        "height": 700,
+        "width": 2000,
+        "color": 4
+      }
+    },
+    {
+      "id": "6e5941b3-0968-4104-9677-435a7b976462",
+      "name": "## 4. Won poll",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3960,
+        0
+      ],
+      "parameters": {
+        "content": "## 4. Won poll\nSearches opportunities that moved to Won inside the window; repeat ticks re-read the same window and rely on the ledger `(lead_id, campaign_id)` dedupe. Failure path: a truncated page raises `opportunity_page_overflow` and a non-2xx poll (429 included, after 3 tries) raises `opportunity_poll_failed`; the alert gate keeps both to one message per UTC day, and a failed poll only costs this tick because the next 20-minute window still covers it.",
+        "height": 480,
+        "width": 900,
+        "color": 7
+      }
+    },
+    {
+      "id": "9b154d1f-de8e-46d7-9c98-1a6ba3a7a492",
+      "name": "## 5. Referral credit plan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4920,
+        0
+      ],
+      "parameters": {
+        "content": "## 5. Referral credit plan\nReads the referred contact, resolves `referred_by` and the `svc:*` service key, and shapes one credit row per referred lid. Failure path: a missing or invalid service key raises `referral_service_unknown` and writes nothing.",
+        "height": 420,
+        "width": 940,
+        "color": 5
+      }
+    },
+    {
+      "id": "106aa0a8-d5e6-4ab6-acb6-4e4abefc3c9e",
+      "name": "## 6. Credit write + referrer tag",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5920,
+        0
+      ],
+      "parameters": {
+        "content": "## 6. Credit write + referrer tag\nWrites the credit row with `insert_if_absent`, then resolves the referrer contact id from the ledger (`ghl_contact_id` of any row for that lid, confirmed with a GET) before falling back to the lagging contact search. The tag step runs on `inserted` and `skipped_existing`, so a lookup miss is retried on the next tick and skipped once the tag is present. Both lookups missing raises exactly one `referrer_not_in_ghl` per credit row, deduped on the row's `event_dedupe_key`. Failure path: a GHL error throws to AOD-Error-Alert; a refused ledger write is left to the next tick.\nReferral-path alerts (poll overflow, service unknown, referrer not in GHL) are sealed through one shared UTC-day marker in the `aod_alert_gate` table before the Slack call, so overlapping runs alert once.",
+        "height": 900,
+        "width": 3800,
+        "color": 4
+      }
+    },
+    {
+      "id": "d8bdea33-405c-446d-b422-b881439fc19f",
+      "name": "Prep credit write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5740,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: shape the I1 insert_if_absent for the single credit row of this referred lid\nconst d = $json;\nreturn { json: {\n  op: 'insert_if_absent',\n  lead_id: d.referrer_lid,\n  campaign_id: 'ref_credit_' + d.referred_lid,\n  status: 'pending',\n  segment: 'referral_credit',\n  service_key: d.service_key,\n  referral_credit_cents: 7500,\n  referred_by: d.referred_lid,\n  event_dedupe_key: 'referral_won:' + d.opportunity_id,\n} };"
+      }
+    },
+    {
+      "id": "a8b01040-1a07-4766-9dec-e306da104c49",
+      "name": "Read referrer ledger",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        6760,
+        140
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "lead_id",
+              "keyValue": "={{ $json.referrer_lid }}"
+            }
+          ],
+          "matchType": "allConditions"
+        },
+        "returnAll": true,
+        "operation": "get"
+      }
+    },
+    {
+      "id": "7f8c8819-2144-48a3-8559-fd4d97e3ea08",
+      "name": "Resolve referrers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7020,
+        140
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: join each credit item to the referrer's ledger rows (the table read collapses item pairing)\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst credits = $('Decide credit').all().map((i) => i.json)\n  .filter((r) => r && r.tag_candidate === true && LID.test(String(r.referrer_lid || '')));\nconst bag = $input.all().map((i) => i.json);\nconst rows = bag.filter((r) => r && r.id !== undefined && LID.test(String(r.lead_id || '')));\nconst contactFor = (lid) => {\n  const usable = rows.filter((r) => r.lead_id === lid && typeof r.ghl_contact_id === 'string' && r.ghl_contact_id.trim() !== '');\n  if (!usable.length) return '';\n  const newest = usable.reduce((m, r) => (m === null || Number(r.id) > Number(m.id) ? r : m), null);\n  return String(newest.ghl_contact_id).trim();\n};\nconst out = [];\nfor (const c of credits) {\n  const own = rows.filter((r) => r.lead_id === c.referrer_lid && r.campaign_id === c.campaign_id)\n    .reduce((m, r) => (m === null || Number(r.id) < Number(m.id) ? r : m), null);\n  const key = own ? String(own.event_dedupe_key || '') : '';\n  out.push({ json: {\n    referrer_lid: c.referrer_lid,\n    referred_lid: c.referred_lid,\n    campaign_id: c.campaign_id,\n    contact_candidate_id: contactFor(c.referrer_lid),\n    alerted: key.indexOf(':no_referrer_alert') >= 0,\n    credit_event_key: key,\n  } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "2153dfae-8499-42d1-8586-afef1f69940e",
+      "name": "Ledger hit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        7280,
+        140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5e62c972-0960-41da-bdfa-08d870d9e09f",
+              "leftValue": "={{ $json.contact_candidate_id !== '' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "64588827-0571-44fd-8233-537a5cce457d",
+      "name": "Get ledger referrer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        7540,
+        40
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contact_candidate_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "id": "a89f9fcf-7019-42fa-8f87-5f709d516a8a",
+      "name": "Confirm ledger referrer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7800,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: confirm the ledger contact id still carries this referrer lid, and read its current tags\nconst src = $('Resolve referrers').item.json;\nconst raw = $json || {};\nconst body = (raw && raw.contact) ? raw.contact : raw;\nconst cf = (body && Array.isArray(body.customFields)) ? body.customFields : [];\nconst field = cf.find((f) => f && f.id === 'I1Fr88I8cCP2jgFR54qC');\nconst lid = field ? String(field.value !== undefined ? field.value : (field.fieldValue || '')).trim() : '';\nconst tags = (body && Array.isArray(body.tags)) ? body.tags.map(String) : [];\nconst ok = !!body && body.id !== undefined && lid === src.referrer_lid;\nreturn { json: {\n  referrer_contact_id: ok ? String(body.id) : '',\n  already_tagged: tags.includes('referral:credit_earned'),\n  referrer_lid: src.referrer_lid,\n  referred_lid: src.referred_lid,\n  campaign_id: src.campaign_id,\n  alerted: src.alerted,\n  credit_event_key: src.credit_event_key,\n  via: 'ledger',\n} };"
+      }
+    },
+    {
+      "id": "4378a911-b09c-4c5f-9e28-81c36884d62e",
+      "name": "Ledger confirmed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        8060,
+        40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bf0347d3-c5b8-4dd5-820e-53f814326cc8",
+              "leftValue": "={{ $json.referrer_contact_id !== '' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "41e8475c-c560-4c01-8565-9065a77f7523",
+      "name": "Tag needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        8580,
+        140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "78444cbb-d94a-4fd6-a941-4d65caf3a3ba",
+              "leftValue": "={{ $json.already_tagged !== true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "071a23b2-8d6e-4404-b5e2-df6c44684bef",
+      "name": "Prep alert marker",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8580,
+        340
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: anchor the one-alert-per-credit-row rule on the row's event_dedupe_key before alerting\nconst d = $json || {};\nconst base = String(d.credit_event_key || '');\nif (d.alerted === true) return null;\nif (base === '' || base.indexOf(':no_referrer_alert') >= 0 || base.length > 180) return null;\nreturn { json: { op: 'transition', lead_id: d.referrer_lid, campaign_id: d.campaign_id, status: 'pending', event_dedupe_key: base + ':no_referrer_alert' } };"
+      }
+    },
+    {
+      "id": "43238d7c-54cf-435b-a51a-d61a0f2eee29",
+      "name": "Mark referrer alert",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        8840,
+        340
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cb1QcZ6LBQ1fqlDp"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "30b85a59-f21f-4174-9bcf-725ef735aef2",
+      "name": "Alert marked?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        9100,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "86034a9b-9170-462a-bbbb-60cf15b30bc0",
+              "leftValue": "={{ $json.ok === true && $json.result === 'patched' }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "69bf3439-55af-4d5c-b7f5-c71c9fcfc936",
+      "name": "Read optout candidates",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        140
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "returnAll": true,
+        "operation": "get"
+      }
+    },
+    {
+      "id": "6e98acde-1371-4b97-a913-db0fec0c1b09",
+      "name": "Select optout batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        140
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: turn one ledger read into a deterministic batch of lids rotated by a persisted cursor, so every lid with a live contact id is re-checked within a bounded cycle\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst BATCH = 25;\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.id !== undefined && r.lead_id);\nconst byLid = new Map();\nfor (const r of rows) {\n  const lid = String(r.lead_id || '');\n  if (!byLid.has(lid)) byLid.set(lid, []);\n  byLid.get(lid).push(r);\n}\nconst candidates = [];\nfor (const entry of byLid) {\n  const lid = entry[0];\n  const list = entry[1];\n  if (!LID.test(lid)) continue;\n  if (list.some((r) => r.status === 'opted_out')) continue;\n  const open = list.filter((r) => r.status !== 'opted_out' && String(r.ghl_contact_id || '').trim() !== '');\n  if (!open.length) continue;\n  const newest = open.reduce((m, r) => (Number(r.id) > Number(m.id) ? r : m), open[0]);\n  candidates.push({\n    lead_id: lid,\n    contact_id: String(newest.ghl_contact_id).trim(),\n    service_key: String(newest.service_key || ''),\n    segment: String(newest.segment || ''),\n  });\n}\ncandidates.sort((a, b) => (a.lead_id < b.lead_id ? -1 : a.lead_id > b.lead_id ? 1 : 0));\nconst n = candidates.length;\nconst sd = $getWorkflowStaticData('global');\nlet cursor = Number(sd.optout_cursor);\nif (!Number.isFinite(cursor) || cursor < 0) cursor = 0;\nconst start = n === 0 ? 0 : cursor % n;\nconst picked = [];\nfor (let k = 0; k < Math.min(BATCH, n); k += 1) picked.push(candidates[(start + k) % n]);\nsd.optout_cursor = n === 0 ? 0 : (start + picked.length) % n;\nreturn picked.map((c) => ({ json: Object.assign({ batch_start: start, batch_total: n }, c) }));"
+      }
+    },
+    {
+      "id": "b1c688d1-7ef9-4ca1-b45f-73639d1ea836",
+      "name": "Get optout contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput",
+      "position": [
+        960,
+        140
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contact_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000,
+          "batching": {
+            "batch": {
+              "batchSize": 3,
+              "batchInterval": 3000
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "2d15e907-c85d-4a65-9fe2-233cf778a798",
+      "name": "Decide optout scan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: classify one direct contact read into apply/skip verdicts; nothing is written here, and a lid mismatch never opts out a lead\nconst tick = $('Init tick').first().json;\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst LIDFIELD = String(tick.lead_id_field || 'I1Fr88I8cCP2jgFR54qC');\nconst SERVICES = ['hygiene_recall', 'new_patient_exam', 'invisalign_consult', 'implant_consult', 'emergency_visit'];\n// referral_credit is deliberately NOT forwarded: I1's opt-out creditGuard refuses that segment, and an opt-out must\n// never be refused for a bookkeeping field (opt_out_lead ignores the segment on the with-rows path).\nconst SEGMENTS = ['unaccepted_plan', 'overdue_recall', 'stale_inquiry', 'direct_intake'];\nlet src = null;\ntry { src = $('Select optout batch').item.json; } catch (e) { src = null; }\nconst expected = src ? String(src.lead_id || '') : '';\nconst expectedContact = src ? String(src.contact_id || '') : '';\nconst raw = $json || {};\nconst body = (raw && raw.contact) ? raw.contact : raw;\nconst envelope = (raw && raw.error) ? raw.error : null;\nconst verdict = (reason, extra) => ({ json: Object.assign({ kind: 'skip', reason, lead_id: expected, contact_id: expectedContact }, extra || {}) });\nconst cfGet = (c, id) => {\n  const list = Array.isArray(c.customFields) ? c.customFields : [];\n  const hit = list.find((f) => f && f.id === id);\n  return hit ? String(hit.value !== undefined ? hit.value : (hit.fieldValue || '')).trim() : '';\n};\nif (!body || !body.id) {\n  const msg = String((envelope && (envelope.message || envelope.description)) || '');\n  const missing = /not found|does not exist|not exist/i.test(msg);\n  return verdict(missing ? 'contact_missing' : 'scan_failed', { detail: missing ? '' : msg.slice(0, 120) });\n}\nif (expected === '' || !LID.test(expected) || String(body.id) !== expectedContact) {\n  return verdict('scan_failed', { detail: 'ledger_or_pairing_mismatch' });\n}\nconst live = cfGet(body, LIDFIELD);\nif (!LID.test(live) || live !== expected) {\n  return verdict('lid_mismatch', { live_lid: LID.test(live) ? live : '' });\n}\nconst tags = Array.isArray(body.tags) ? body.tags.map(String) : [];\nconst dnd = body.dndSettings && typeof body.dndSettings === 'object' ? body.dndSettings : {};\nconst channels = Object.keys(dnd);\nconst allActive = channels.length > 0 && channels.every((k) => dnd[k] && dnd[k].status === 'active');\nif (body.dnd !== true && !allActive && !tags.includes('opted_out')) return verdict('still_ok');\nconst when = new Date(body.dateUpdated || Date.now());\nreturn { json: {\n  kind: 'apply',\n  event: 'contact_opted_out',\n  event_kind: 'opt_out',\n  contact_id: String(body.id),\n  lead_id: expected,\n  occurred_at: Number.isNaN(when.getTime()) ? new Date().toISOString() : when.toISOString(),\n  service_key: SERVICES.includes(String(src.service_key || '')) ? src.service_key : '',\n  segment: SEGMENTS.includes(String(src.segment || '')) ? src.segment : '',\n} };"
+      }
+    },
+    {
+      "id": "a29307f7-8a4d-4376-91c9-d7fc0d540dce",
+      "name": "Route optout scan",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        1480,
+        140
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.kind === 'apply' ? 0 : 1 }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "4aedd6c9-bf94-461b-905a-1af53b735361",
+      "name": "Alert gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3000,
+        40
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: at most one Slack alert per (kind, detail_code, UTC day) — the marker lives in workflow static data and old days are pruned\nconst p = $json || {};\nconst kind = String(p.kind || '');\nconst detail = String(p.detail_code || '');\nif (!kind || !detail) return { json: p };\nconst day = new Date().toISOString().slice(0, 10);\nconst sd = $getWorkflowStaticData('global');\nconst prev = sd.alert_days && typeof sd.alert_days === 'object' ? sd.alert_days : {};\nconst kept = {};\nfor (const k of Object.keys(prev)) if (k.slice(-11) === '|' + day) kept[k] = prev[k];\nconst key = kind + '|' + detail + '|' + day;\nif (kept[key]) { sd.alert_days = kept; return null; }\nkept[key] = 1;\nsd.alert_days = kept;\nreturn { json: p };"
+      }
+    },
+    {
+      "id": "2ffc6c72-27f3-4823-93ae-46befdb4c24e",
+      "name": "Prep win poll alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4020,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: fixed I5 payload for a failed won-opportunity poll (the error text is never forwarded)\nreturn { json: { kind: 'poll_failure', workflow: 'AOD-WF4-Sync', detail_code: 'opportunity_poll_failed' } };"
+      }
+    },
+    {
+      "id": "c5c6e2e3-d019-4a1e-853f-65199b4380b0",
+      "name": "Merge optout results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "alwaysOutputData": true,
+      "position": [
+        3480,
+        200
+      ],
+      "parameters": {
+        "numberInputs": 4
+      }
+    },
+    {
+      "id": "79dcb9c5-ef30-466d-add6-7cb8b8cdc6dd",
+      "name": "Optout scan summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "alwaysOutputData": true,
+      "position": [
+        3480,
+        420
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one per-tick tally of the opt-out backstop and the referral fallback; reads the nodes that ran on this tick and the persisted cursor\nconst scan = (() => { try { return $('Decide optout scan').all().map((i) => i.json || {}); } catch (e) { return []; } })();\nconst applied = (() => { try { return $('Decide opt-out').all().map((i) => i.json || {}); } catch (e) { return []; } })();\nconst ref = (() => { try { return $('Resolve search referrer').all().map((i) => i.json || {}); } catch (e) { return []; } })();\nconst sd = $getWorkflowStaticData('global');\nconst cursor = Number.isFinite(Number(sd.optout_cursor)) ? Number(sd.optout_cursor) : 0;\nconst countReason = (reason) => scan.filter((v) => v.reason === reason).length;\nreturn [{ json: { ok: true, optout_scan: {\n  checked: scan.length,\n  opted_out: applied.filter((r) => r.ok === true && r.applied === true).length,\n  lid_mismatch: countReason('lid_mismatch'),\n  contact_missing: countReason('contact_missing'),\n  failed: countReason('scan_failed') + applied.filter((r) => r.ok !== true).length,\n  cursor,\n}, referral: {\n  lookup_failed: ref.filter((r) => r.referrer_lookup_failed === true).length,\n} } }];"
+      }
+    },
+    {
+      "id": "5d2d69df-ae0c-4721-9a7d-cc7eaa16a09e",
+      "name": "Prep referral gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6240,
+        620
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Why Code: stamp the shared UTC-day gate key on each referral-path alert payload before the marker write\nconst p = $json || {};\nconst kind = String(p.kind || '');\nconst detail = String(p.detail_code || '');\nif (!kind || !detail) return null;\nconst day = new Date().toISOString().slice(0, 10);\nreturn { json: Object.assign({}, p, { gate_key: kind + '|' + detail + '|' + day }) };"
+      }
+    },
+    {
+      "id": "eeebaff4-40a2-40da-b4bf-6f756b2cc061",
+      "name": "Insert referral alert marker",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        6500,
+        620
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "us3q4A32UZWNQQg9"
+        },
+        "operation": "insert",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [],
+          "value": {
+            "gate_key": "={{ $json.gate_key }}",
+            "exec_id": "={{ String($execution.id) }}",
+            "at": "={{ new Date().toISOString() }}",
+            "payload": "={{ JSON.stringify({ kind: $json.kind, lid: $json.lid || '', workflow: $json.workflow, detail_code: $json.detail_code }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "077dec09-4729-4b12-94e5-ffa57fe0bcc5",
+      "name": "Wait referral settle",
+      "webhookId": "ce92f0b8-d393-416e-a97f-9df743f27ffa",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        6760,
+        620
+      ],
+      "parameters": {
+        "amount": 3,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "11db8862-a45c-4c0b-871b-cfaa3c99f5e4",
+      "name": "Read referral alert markers",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        7020,
+        620
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "us3q4A32UZWNQQg9"
+        },
+        "operation": "get",
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "gate_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.gate_key }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cf5ce3d0-0d2c-4eed-b6d2-809bf99a2d0e",
+      "name": "Elect referral alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7280,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: lowest-row-id wins the shared UTC-day marker, so a concurrent duplicate execution reads the winner's row and stays silent (static data cannot do this)\nconst me = String($execution.id);\nconst rows = $input.all().map((i) => i.json || {}).filter((r) => r && r.gate_key && r.id !== undefined);\nconst byKey = new Map();\nfor (const r of rows) {\n  const k = String(r.gate_key);\n  const cur = byKey.get(k);\n  if (!cur || Number(r.id) < Number(cur.id)) byKey.set(k, r);\n}\nconst out = [];\nfor (const [k, row] of byKey) {\n  if (String(row.exec_id) !== me) continue;\n  let p;\n  try { p = JSON.parse(String(row.payload || '{}')); } catch (e) { p = null; }\n  if (!p || !p.kind || !p.detail_code) continue;\n  out.push({ json: p });\n}\nreturn out;"
+      }
+    }
+  ],
+  "connections": {
+    "When Executed by Another Workflow": {
+      "main": [
+        [
+          {
+            "node": "Init tick",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Init tick": {
+      "main": [
+        [
+          {
+            "node": "Search won opps",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read optout candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply opt-out event": {
+      "main": [
+        [
+          {
+            "node": "Decide opt-out",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide opt-out": {
+      "main": [
+        [
+          {
+            "node": "Opt-out failed?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge optout results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Opt-out failed?": {
+      "main": [
+        [
+          {
+            "node": "Prep opt-out alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Prep opt-out alert": {
+      "main": [
+        [
+          {
+            "node": "Alert gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search won opps": {
+      "main": [
+        [
+          {
+            "node": "Select new wins",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prep win poll alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select new wins": {
+      "main": [
+        [
+          {
+            "node": "Route win event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route win event": {
+      "main": [
+        [
+          {
+            "node": "Fetch referred contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prep win overflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep win overflow": {
+      "main": [
+        [
+          {
+            "node": "Prep referral gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch referred contact": {
+      "main": [
+        [
+          {
+            "node": "Plan credit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan credit": {
+      "main": [
+        [
+          {
+            "node": "Route credit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route credit": {
+      "main": [
+        [
+          {
+            "node": "Prep credit write",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prep service alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep service alert": {
+      "main": [
+        [
+          {
+            "node": "Prep referral gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep credit write": {
+      "main": [
+        [
+          {
+            "node": "Write credit row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write credit row": {
+      "main": [
+        [
+          {
+            "node": "Decide credit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide credit": {
+      "main": [
+        [
+          {
+            "node": "Credit eligible?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Referrer found?": {
+      "main": [
+        [
+          {
+            "node": "Tag needed?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prep alert marker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep referrer tag": {
+      "main": [
+        [
+          {
+            "node": "Tag referrer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag referrer": {
+      "main": [
+        [
+          {
+            "node": "Decide tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep referrer alert": {
+      "main": [
+        [
+          {
+            "node": "Prep referral gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Credit eligible?": {
+      "main": [
+        [
+          {
+            "node": "Read referrer ledger",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Read referrer ledger": {
+      "main": [
+        [
+          {
+            "node": "Resolve referrers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve referrers": {
+      "main": [
+        [
+          {
+            "node": "Ledger hit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger hit?": {
+      "main": [
+        [
+          {
+            "node": "Get ledger referrer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search referrer contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get ledger referrer": {
+      "main": [
+        [
+          {
+            "node": "Confirm ledger referrer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm ledger referrer": {
+      "main": [
+        [
+          {
+            "node": "Ledger confirmed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ledger confirmed?": {
+      "main": [
+        [
+          {
+            "node": "Referrer found?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Search referrer contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search referrer contact": {
+      "main": [
+        [
+          {
+            "node": "Resolve search referrer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve search referrer": {
+      "main": [
+        [
+          {
+            "node": "Referrer found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag needed?": {
+      "main": [
+        [
+          {
+            "node": "Prep referrer tag",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Prep alert marker": {
+      "main": [
+        [
+          {
+            "node": "Mark referrer alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark referrer alert": {
+      "main": [
+        [
+          {
+            "node": "Alert marked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert marked?": {
+      "main": [
+        [
+          {
+            "node": "Prep referrer alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Read optout candidates": {
+      "main": [
+        [
+          {
+            "node": "Select optout batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select optout batch": {
+      "main": [
+        [
+          {
+            "node": "Get optout contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get optout contact": {
+      "main": [
+        [
+          {
+            "node": "Decide optout scan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide optout scan": {
+      "main": [
+        [
+          {
+            "node": "Route optout scan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route optout scan": {
+      "main": [
+        [
+          {
+            "node": "Apply opt-out event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Merge optout results",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Alert gate": {
+      "main": [
+        [
+          {
+            "node": "Raise opt-out alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge optout results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Prep win poll alert": {
+      "main": [
+        [
+          {
+            "node": "Prep referral gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge optout results": {
+      "main": [
+        [
+          {
+            "node": "Optout scan summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep referral gate": {
+      "main": [
+        [
+          {
+            "node": "Insert referral alert marker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert referral alert marker": {
+      "main": [
+        [
+          {
+            "node": "Wait referral settle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait referral settle": {
+      "main": [
+        [
+          {
+            "node": "Read referral alert markers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read referral alert markers": {
+      "main": [
+        [
+          {
+            "node": "Elect referral alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Elect referral alert": {
+      "main": [
+        [
+          {
+            "node": "Raise credit alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Raise credit alert": {
+      "main": [
+        [
+          {
+            "node": "Merge optout results",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

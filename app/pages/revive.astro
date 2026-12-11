@@ -1,0 +1,256 @@
+---
+import Base from "../layouts/Base.astro";
+import DarkCardShell from "../../components/DarkCardShell.astro";
+import { runtimeEnv } from "../../lib/portalApi";
+import { offersFor, parseReviveQuery, reviveCalendarUrl } from "../../lib/revive";
+import { SERVICE_SHEET } from "../../lib/serviceSheet";
+
+export const prerender = false;
+
+const parsed = parseReviveQuery(Astro.url.searchParams);
+const offers = offersFor(parsed.seg);
+const env = await runtimeEnv();
+const prefill = {
+  firstName: parsed.firstName,
+  email: parsed.email,
+};
+const offerItems = offers.map((offer) => ({
+  offer,
+  calendarUrl: reviveCalendarUrl(env, prefill, offer.key),
+}));
+const initialCalendarUrl = offerItems[0]?.calendarUrl ?? reviveCalendarUrl(env, prefill);
+const tel = SERVICE_SHEET.brand.phone.replace(/[^\d+]/g, "");
+---
+
+<Base title="Your next visit | Alder & Oak Dental Studio" noindex>
+  <DarkCardShell labelledBy="revive-heading" align="center">
+    <p class="revive-site">Pearl District &middot; 1214 NW Flanders St</p>
+      <h1 id="revive-heading">
+        {parsed.firstName !== null ? `Welcome back, ${parsed.firstName}.` : "Welcome back."}
+      </h1>
+      <p class="revive-note">
+        Pick the visit that fits and choose a time below. No account needed.
+      </p>
+
+      <section class="revive-offers" aria-labelledby="revive-offers-heading">
+        <h2 id="revive-offers-heading">Visit options</h2>
+        <ul class="revive-offer-list">
+          {
+            offerItems.map(({ offer, calendarUrl }, index) => (
+              <li class="revive-offer-item">
+                <button
+                  type="button"
+                  class="revive-offer"
+                  data-revive-offer
+                  data-calendar-url={calendarUrl ?? ""}
+                  data-offer-label={offer.label}
+                  aria-pressed={index === 0 ? "true" : "false"}
+                >
+                  <h3>{offer.label}</h3>
+                  <p class="revive-price">
+                    {offer.price.kind === "starting_at"
+                      ? `Starting at ${offer.price.display}`
+                      : offer.price.display}
+                  </p>
+                  <p class="revive-deposit">
+                    {offer.deposit.required
+                      ? `${offer.deposit.display} deposit holds your time.`
+                      : "No deposit required."}
+                  </p>
+                </button>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
+      <section class="revive-book" aria-labelledby="revive-book-heading">
+        <h2 id="revive-book-heading">Pick a time</h2>
+        {
+          initialCalendarUrl !== null ? (
+            <>
+              <iframe
+                class="revive-frame"
+                data-revive-frame
+                src={initialCalendarUrl}
+                title={`Pick your appointment time${offerItems[0] ? ` — ${offerItems[0].offer.label}` : ""}`}
+                loading="lazy"
+              />
+              <p class="revive-fallback">
+                Calendar not loading?{" "}
+                <a
+                  href={initialCalendarUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-revive-external
+                >
+                  Open calendar in a new tab
+                </a>
+                .
+              </p>
+            </>
+          ) : (
+            <p class="revive-offline">
+              Online booking is offline right now. Call <a href={`tel:${tel}`}>(503) 555-0194</a> and
+              we'll hold a time for you.
+            </p>
+          )
+        }
+      </section>
+  </DarkCardShell>
+</Base>
+
+<script>
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-revive-offer]"));
+  const frame = document.querySelector<HTMLIFrameElement>("[data-revive-frame]");
+  const external = document.querySelector<HTMLAnchorElement>("[data-revive-external]");
+
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      for (const other of buttons) {
+        other.setAttribute("aria-pressed", other === button ? "true" : "false");
+      }
+      const nextUrl = button.dataset.calendarUrl ?? "";
+      const label = button.dataset.offerLabel ?? "";
+      if (frame && nextUrl.length > 0 && frame.src !== nextUrl) {
+        frame.src = nextUrl;
+        frame.title = label ? `Pick your appointment time — ${label}` : "Pick your appointment time";
+      }
+      if (external && nextUrl.length > 0) {
+        external.href = nextUrl;
+      }
+    });
+  }
+</script>
+
+<style>
+  .revive-site {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  h1 {
+    margin: 0 0 var(--space-sm);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    letter-spacing: -0.02em;
+    font-size: clamp(34px, 3.8vw, 52px);
+    line-height: 1.04;
+  }
+  .revive-note {
+    margin: 0 0 var(--space-xl);
+    font-size: var(--type-lede);
+    color: rgba(238, 242, 239, 0.82);
+    max-width: 58ch;
+  }
+  .revive-offers,
+  .revive-book {
+    width: 100%;
+    max-width: 760px;
+    margin-bottom: var(--space-lg);
+  }
+  .revive-offers h2,
+  .revive-book h2 {
+    margin: 0 0 var(--space-sm);
+    font-size: 13px;
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  .revive-offer-list {
+    display: grid;
+    gap: var(--space-sm);
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    text-align: left;
+  }
+  .revive-offer-item {
+    display: flex;
+  }
+  .revive-offer {
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    border: 2px solid rgba(238, 242, 239, 0.14);
+    border-radius: var(--radius-media);
+    background: rgba(255, 255, 255, 0.06);
+    padding: var(--space-md);
+    transition:
+      border-color 160ms ease,
+      background-color 160ms ease,
+      transform 140ms ease;
+  }
+  .revive-offer:hover {
+    border-color: rgba(238, 242, 239, 0.36);
+    background: rgba(255, 255, 255, 0.09);
+  }
+  .revive-offer:active {
+    transform: scale(0.985);
+  }
+  .revive-offer:focus-visible {
+    outline: 2px solid var(--color-cta-orange);
+    outline-offset: 2px;
+  }
+  .revive-offer[aria-pressed="true"] {
+    border-color: var(--color-cta-orange);
+    background: var(--color-cta-orange);
+    color: #ffffff;
+  }
+  .revive-offer[aria-pressed="true"] h3,
+  .revive-offer[aria-pressed="true"] .revive-price {
+    color: #ffffff;
+  }
+  .revive-offer[aria-pressed="true"] .revive-deposit {
+    color: rgba(255, 255, 255, 0.9);
+  }
+  .revive-offer h3 {
+    margin: 0 0 var(--space-2xs);
+    font-family: var(--font-display);
+    font-size: 22px;
+    line-height: 1.15;
+    color: var(--color-text-on-dark);
+  }
+  .revive-price {
+    margin: 0 0 var(--space-2xs);
+    font-size: 18px;
+    font-weight: var(--weight-strong);
+    color: var(--color-text-on-dark);
+  }
+  .revive-deposit {
+    margin: 0;
+    font-size: var(--type-meta);
+    color: rgba(238, 242, 239, 0.78);
+  }
+  .revive-frame {
+    width: 100%;
+    height: clamp(420px, 62svh, 640px);
+    border: 1px solid rgba(238, 242, 239, 0.14);
+    border-radius: var(--radius-media);
+    background: var(--color-surface-raised);
+  }
+  .revive-fallback {
+    margin: var(--space-xs) 0 0;
+    font-size: var(--type-meta);
+    color: rgba(238, 242, 239, 0.72);
+  }
+  .revive-fallback a {
+    color: var(--color-accent-sage);
+  }
+  .revive-offline {
+    margin: 0;
+    padding: var(--space-md);
+    border: 1px solid rgba(238, 242, 239, 0.14);
+    border-radius: var(--radius-media);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(238, 242, 239, 0.88);
+    font-size: var(--type-body);
+  }
+</style>

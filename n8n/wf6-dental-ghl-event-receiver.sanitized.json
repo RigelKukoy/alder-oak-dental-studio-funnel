@@ -1,0 +1,394 @@
+﻿{
+  "name": "Dental-GHL-Event-Receiver",
+  "nodes": [
+    {
+      "id": "note-wf6-1",
+      "name": "Note 1 Security",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        280,
+        100
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## 1. Security Gate\nChecks `X-Booking-Secret` from GHL Premium Webhook. Wrong or missing secret returns `403`.",
+        "height": 540,
+        "width": 460
+      }
+    },
+    {
+      "id": "wh-ghl-1",
+      "name": "Webhook",
+      "webhookId": "aod-dental-ghl-event-v1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        340,
+        340
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "options": {},
+        "path": "dental-ghl-event",
+        "responseMode": "responseNode",
+        "authentication": "headerAuth"
+      }
+    },
+    {
+      "id": "code-val-6",
+      "name": "ValidatePayload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: validates the A4 GHL webhook payload shape and normalizes every field AOD-Apply-GHL-Event consumes\nconst body = ($json && $json.body) ? $json.body : ($json || {});\nconst EVENTS = ['appointment_booked', 'customer_replied', 'contact_opted_out'];\nconst str = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst event = str(body.event);\nconst contact_id = str(body.contact_id);\nlet lead_id = str(body.lead_id);\nif (lead_id.includes('{{') || lead_id.includes('}}')) lead_id = '';\nconst appointment_id = str(body.appointment_id);\nconst conversation_id = str(body.conversation_id || body.conversationId);\nconst message_id = str(body.message_id);\nconst RAW_START = body.appointment_start_utc || body.startTime || (body.appointment && body.appointment.startTime);\nconst raw_occurred = str(body.occurred_at || body.lastMessageDate);\nconst od = raw_occurred ? new Date(raw_occurred) : null;\nconst occurred_at = od && !Number.isNaN(od.getTime()) ? od.toISOString() : new Date().toISOString();\n// A start with no offset/Z is America/Los_Angeles wall time (GHL appointments\n// API and GHL webhook bodies), never UTC: one helper, identical to ResolveAppointment.\nconst toUtc = (raw) => {\n  const s = String(raw || '').trim();\n  if (!s) return '';\n  if (/[zZ]$|[+-]\\d{2}:?\\d{2}$/.test(s)) {\n    const d = new Date(s);\n    return Number.isNaN(d.getTime()) ? '' : d.toISOString();\n  }\n  const m = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?/);\n  if (!m) return '';\n  const base = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));\n  const off = (ts) => {\n    const parts = {};\n    new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })\n      .formatToParts(new Date(ts))\n      .forEach((x) => { parts[x.type] = x.value; });\n    return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute, +parts.second) - ts;\n  };\n  let ts = base - off(base);\n  ts = base - off(ts);\n  return new Date(ts).toISOString();\n};\nconst appointment_start_utc = toUtc(RAW_START);\nconst calendar_id = str(body.calendar_id || body.calendarId || (body.appointment && body.appointment.calendarId));\nreturn [{\n  json: {\n    valid: EVENTS.includes(event) && contact_id.length > 0,\n    event,\n    contact_id,\n    lead_id,\n    lead_id_valid: /^aod_[a-z0-9]{6,12}$/.test(lead_id),\n    appointment_id,\n    conversation_id,\n    message_id,\n    occurred_at,\n    appointment_start_utc,\n    calendar_id,\n    service_key: str(body.service_key),\n    segment: str(body.segment),\n    source: 'ghl_webhook',\n  },\n}];"
+      }
+    },
+    {
+      "id": "if-val-6",
+      "name": "PayloadValid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "resp-400-6",
+      "name": "Respond400",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1300,
+        480
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 400
+        },
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"invalid_payload\"}"
+      }
+    },
+    {
+      "id": "if-leadid-6",
+      "name": "LeadIdValid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.lead_id_valid }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "http-lead-6",
+      "name": "FetchLeadContact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        1560,
+        320
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contact_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "resp-ghlerr-6",
+      "name": "RespondGhlError",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        540
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 502
+        },
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"ghl_lookup_failed\"}"
+      }
+    },
+    {
+      "id": "code-resolve-6",
+      "name": "ResolveLeadId",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: maps a non-Lid webhook lead_id to the contact's GHL lead_id custom field (C§4.3) so a raw non-Lid value never reaches AOD-Apply-GHL-Event\nconst base = $('ValidatePayload').first().json;\nconst body = ($json && $json.contact) ? $json : { contact: ($json || {}) };\nconst cf = Array.isArray(body.contact.customFields) ? body.contact.customFields : [];\nconst hit = cf.find((f) => f && (f.id === 'I1Fr88I8cCP2jgFR54qC' || f.key === 'lead_id' || String(f.key || '').endsWith('.lead_id')));\nconst raw = String((hit && (hit.fieldValue !== undefined ? hit.fieldValue : hit.value)) || '').trim();\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst lid = LID.test(raw) ? raw : '';\n// appointment_booked is the only event AOD-Apply-GHL-Event resolves itself (contact lookup -> deterministic Lid); every other event refuses a non-Lid write.\nconst forward = lid !== '' || base.event === 'appointment_booked';\nreturn [{ json: Object.assign({}, base, {\n  lead_id: lid,\n  lead_id_valid: lid !== '',\n  lead_id_source: lid ? 'ghl_contact_custom_field' : 'unmatched',\n  forward,\n}) }];"
+      }
+    },
+    {
+      "id": "if-forward-6",
+      "name": "ForwardLead",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2040,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.forward }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "resp-unmatched-6",
+      "name": "RespondUnmatched",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2040,
+        540
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "respondWith": "json",
+        "responseBody": "{\"ok\":true,\"applied\":false,\"action\":\"unmatched_no_lid\"}"
+      }
+    },
+    {
+      "id": "ew-apply-6",
+      "name": "ApplyGHLEvent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        260
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vlUjHPEdVwuiPiMa"
+        }
+      }
+    },
+    {
+      "id": "resp-ok-6",
+      "name": "RespondOK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        260
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: $json.ok !== false, applied: $json.applied === true, action: $json.action || 'noop', status: $json.status || '' }) }}"
+      }
+    },
+    {
+      "id": "note-wf6-2",
+      "name": "Note 2 Validate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        100
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 2. Validate & Resolve Lead\nAccepts `appointment_booked`, `customer_replied` and `contact_opted_out` with a `contact_id`; a bad event or missing contact returns `400`. A non-Lid `lead_id` is resolved from the contact's GHL `lead_id` custom field before Apply runs; a GHL read failure returns `502` so GHL retries.",
+        "height": 640,
+        "width": 1500
+      }
+    },
+    {
+      "id": "note-wf6-3",
+      "name": "Note 3 Apply",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2360,
+        100
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 3. Apply Event & Reply\nDelegates to shared `AOD-Apply-GHL-Event` and replies `200`. When no Lid can be resolved, `appointment_booked` is forwarded for Apply's own C§4.3 contact lookup; every other event returns `200 {ok:true, applied:false, action:\"unmatched_no_lid\"}` with no write.",
+        "height": 420,
+        "width": 560
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "ValidatePayload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ValidatePayload": {
+      "main": [
+        [
+          {
+            "node": "PayloadValid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PayloadValid": {
+      "main": [
+        [
+          {
+            "node": "LeadIdValid",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond400",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LeadIdValid": {
+      "main": [
+        [
+          {
+            "node": "ApplyGHLEvent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FetchLeadContact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FetchLeadContact": {
+      "main": [
+        [
+          {
+            "node": "ResolveLeadId",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "RespondGhlError",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ResolveLeadId": {
+      "main": [
+        [
+          {
+            "node": "ForwardLead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ForwardLead": {
+      "main": [
+        [
+          {
+            "node": "ApplyGHLEvent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "RespondUnmatched",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ApplyGHLEvent": {
+      "main": [
+        [
+          {
+            "node": "RespondOK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

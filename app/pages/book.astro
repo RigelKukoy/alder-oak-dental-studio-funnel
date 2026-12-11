@@ -1,0 +1,95 @@
+---
+import Base from "../layouts/Base.astro";
+import BookingWizard from "../../components/BookingWizard.astro";
+---
+
+<Base title="Request a visit | Alder & Oak Dental Studio">
+  <section class="book" aria-labelledby="book-page-heading">
+    <div class="book-wrap">
+      <div class="book-card" data-reveal>
+        <div class="book-body">
+          <p class="book-page-site">Pearl District &middot; 1214 NW Flanders St</p>
+          <h1 id="book-page-heading">Request a visit</h1>
+          <p class="book-page-note">
+            One site: Pearl District, 1214 NW Flanders St. Rather talk? Call{" "}
+            <a href="tel:+15035550194">(503) 555-0194</a>.
+          </p>
+          <BookingWizard headingLevel="h2" idPrefix="book-page" />
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .book {
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    padding-block: calc(var(--space-md) + 52px + var(--space-sm)) var(--space-md);
+  }
+  .book-wrap {
+    width: min(97vw, 1680px);
+    margin-inline: auto;
+  }
+  .book-card {
+    position: relative;
+    width: 100%;
+    min-height: 95svh;
+    border-radius: var(--radius-card);
+    overflow: hidden;
+    display: grid;
+    place-items: stretch;
+    background: color-mix(in oklab, var(--color-surface-dark) 96%, transparent);
+    border: 1px solid color-mix(in oklab, var(--color-text-on-dark) 14%, transparent);
+    color: var(--color-text-on-dark);
+    text-align: center;
+  }
+  .book-body {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: clamp(32px, 5vw, 72px) clamp(20px, 5vw, 64px);
+  }
+  .book-page-site {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  h1 {
+    margin: 0 0 var(--space-sm);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    letter-spacing: -0.02em;
+    font-size: clamp(34px, 3.8vw, 52px);
+    line-height: 1.04;
+    color: var(--color-text-on-dark);
+  }
+  .book-page-note {
+    margin: 0 0 var(--space-lg);
+    font-size: var(--type-lede);
+    color: rgba(238, 242, 239, 0.82);
+    max-width: 58ch;
+  }
+  .book-page-note a {
+    color: var(--color-text-on-dark);
+  }
+  @media (min-width: 1024px) {
+    :global([data-bw-done-frame]) {
+      height: 640px;
+    }
+  }
+  @media (max-width: 640px) {
+    .book-card {
+      min-height: 0;
+    }
+  }
+</style>

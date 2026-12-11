@@ -1,0 +1,265 @@
+﻿{
+ "name": "AOD-Alert",
+ "nodes": [
+  {
+   "id": "e261ca18-3c37-4743-a500-0621f45cdaf7",
+   "name": "Note 1 Validate",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    40,
+    80
+   ],
+   "parameters": {
+    "content": "## 1. Validate Alert Input\nAccepts `kind`, optional `lid`, `workflow`, `detail_code`, optional `execution_id`, `metrics` (roi_digest only), and optional `note` (dispute only — whitespace-collapsed, markup/broadcast characters stripped, max 300 chars). Rejects an unknown kind, a lid that fails `^aod_[a-z0-9]{6,12}$`, a detail_code that fails `^[a-z0-9_]{1,40}$`, or non-numeric metrics with `{ok:false}` and no Slack call. No other field is read, so names/emails cannot reach Slack.",
+    "height": 520,
+    "width": 900,
+    "color": 5
+   }
+  },
+  {
+   "id": "595bc3b6-06c0-40d6-acf2-e60faa5a27fc",
+   "name": "When Executed by Another Workflow",
+   "type": "n8n-nodes-base.executeWorkflowTrigger",
+   "typeVersion": 1.3,
+   "position": [
+    80,
+    320
+   ],
+   "parameters": {
+    "inputSource": "workflowInputs",
+    "workflowInputs": {
+     "values": [
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "lid",
+       "type": "string"
+      },
+      {
+       "name": "workflow",
+       "type": "string"
+      },
+      {
+       "name": "detail_code",
+       "type": "string"
+      },
+      {
+       "name": "execution_id",
+       "type": "string"
+      },
+      {
+       "name": "metrics",
+       "type": "object"
+      },
+      {
+       "name": "note",
+       "type": "string"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "1debd99f-495c-4a56-a0e3-bb1a955a1177",
+   "name": "ValidateAlert",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    400,
+    320
+   ],
+   "parameters": {
+    "jsCode": "// Why Code: strict allow-list + one fixed template per kind; no caller-supplied free text can reach Slack\nconst KIND_ENUM = ['high_ticket','urgent','family','dispute','low_review','noshow_escalation','poll_failure','workflow_error','roi_digest'];\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst DETAIL = /^[a-z0-9_]{1,40}$/;\nconst EXEC = /^[0-9]{1,20}$/;\nconst KEY = /^[a-z0-9_]{1,32}$/;\n\nconst input = $input.first().json || {};\nconst kind = typeof input.kind === 'string' ? input.kind : '';\nconst lidRaw = typeof input.lid === 'string' ? input.lid.trim() : '';\nconst wfRaw = typeof input.workflow === 'string' ? input.workflow.trim() : '';\nconst detail_code = typeof input.detail_code === 'string' ? input.detail_code.trim() : '';\nconst execution_id = input.execution_id == null ? '' : String(input.execution_id).trim();\nconst noteRaw = typeof input.note === 'string' ? input.note : '';\n// Slack-safe free text: collapse whitespace, strip markup/shortcode/broadcast characters, cap at 300 chars.\nconst note = noteRaw.replace(/[\\r\\n\\t]+/g, ' ').replace(/[<>`*_~|&]/g, '').replace(/\\s+/g, ' ').trim().slice(0, 300);\nconst ts = new Date().toISOString();\n\nconst reject = (reason) => [{ json: { ok: false, reason } }];\n\nif (!KIND_ENUM.includes(kind)) return reject('invalid_kind');\nif (lidRaw !== '' && !LID.test(lidRaw)) return reject('invalid_lid');\nif (!DETAIL.test(detail_code)) return reject('invalid_detail_code');\nif (execution_id !== '' && !EXEC.test(execution_id)) return reject('invalid_execution_id');\n\nconst workflow = (wfRaw === '' ? 'unknown' : wfRaw).replace(/[^A-Za-z0-9 ._\\-]/g, '_').slice(0, 80);\nconst lid = lidRaw === '' ? '-' : lidRaw;\n\nlet message;\nif (kind === 'roi_digest') {\n  const metrics = input.metrics;\n  if (!metrics || typeof metrics !== 'object' || Array.isArray(metrics)) return reject('invalid_metrics');\n  const parts = [];\n  for (const key of Object.keys(metrics)) {\n    if (!KEY.test(key)) return reject('invalid_metrics');\n    const v = metrics[key];\n    if (typeof v !== 'number' || !Number.isFinite(v)) return reject('invalid_metrics');\n    parts.push(key + '=' + v);\n  }\n  if (parts.length === 0) return reject('invalid_metrics');\n  message = '[AOD] ' + kind + ' · ' + workflow + ' · ' + parts.join(' ') + ' · ' + ts;\n} else {\n  const exec = kind === 'workflow_error' ? ' · exec ' + (execution_id === '' ? '-' : execution_id) : '';\n  const notePart = kind === 'dispute' && note !== '' ? ' · note: ' + note : '';\n  message = '[AOD] ' + kind + ' · lid ' + lid + ' · ' + workflow + ' · code ' + detail_code + exec + notePart + ' · ' + ts;\n}\n\nreturn [{ json: { ok: true, message } }];"
+   }
+  },
+  {
+   "id": "35c3c710-b56d-4375-a733-1e3a31a142bc",
+   "name": "AlertValid",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.4,
+   "position": [
+    700,
+    320
+   ],
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "alert-valid-1",
+       "leftValue": "={{ $json.ok }}",
+       "rightValue": true,
+       "operator": {
+        "type": "boolean",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "0b2b5b55-c332-45e7-aced-9a1187426eaf",
+   "name": "Note 2 Send",
+   "type": "n8n-nodes-base.stickyNote",
+   "typeVersion": 1,
+   "position": [
+    1000,
+    80
+   ],
+   "parameters": {
+    "content": "## 2. Send or Refuse\nA valid alert posts exactly one fixed-template message to `#aod-alerts` through the P3-only `AOD Slack` credential. A Slack failure throws and reaches `AOD-Error-Alert`. A rejected input returns `{ok:false}` with no Slack call.",
+    "height": 520,
+    "width": 700,
+    "color": 4
+   }
+  },
+  {
+   "id": "e26f07d4-5536-4c14-8fbe-3ea632a073fa",
+   "name": "SendAlert",
+   "webhookId": "0bd82858-11a4-4e42-b062-2e753b8494e4",
+   "type": "n8n-nodes-base.slack",
+   "typeVersion": 2.7,
+   "position": [
+    1040,
+    200
+   ],
+   "parameters": {
+    "resource": "message",
+    "operation": "post",
+    "select": "channel",
+    "channelId": {
+     "__rl": true,
+     "mode": "id",
+     "value": "C0CPLEGFUA3",
+     "cachedResultName": "aod-alerts"
+    },
+    "messageType": "text",
+    "text": "={{ $json.message }}",
+    "otherOptions": {
+     "includeLinkToWorkflow": false
+    }
+   }
+  },
+  {
+   "id": "e238c201-0a53-414b-8b7d-5a3686fc7f6f",
+   "name": "ReturnSent",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    1360,
+    200
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "ret-sent-1",
+       "name": "ok",
+       "type": "boolean",
+       "value": true
+      }
+     ]
+    },
+    "options": {}
+   }
+  },
+  {
+   "id": "880f4619-4643-4575-9323-d35a5a0ee085",
+   "name": "ReturnRejected",
+   "type": "n8n-nodes-base.set",
+   "typeVersion": 3.4,
+   "position": [
+    1360,
+    460
+   ],
+   "parameters": {
+    "assignments": {
+     "assignments": [
+      {
+       "id": "ret-rej-1",
+       "name": "ok",
+       "type": "boolean",
+       "value": false
+      },
+      {
+       "id": "ret-rej-2",
+       "name": "reason",
+       "type": "string",
+       "value": "={{ $json.reason }}"
+      }
+     ]
+    },
+    "options": {}
+   }
+  }
+ ],
+ "connections": {
+  "When Executed by Another Workflow": {
+   "main": [
+    [
+     {
+      "node": "ValidateAlert",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "ValidateAlert": {
+   "main": [
+    [
+     {
+      "node": "AlertValid",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "AlertValid": {
+   "main": [
+    [
+     {
+      "node": "SendAlert",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "ReturnRejected",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "SendAlert": {
+   "main": [
+    [
+     {
+      "node": "ReturnSent",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1",
+  "errorWorkflow": "",
+  "saveDataSuccessExecution": "none"
+ }
+}

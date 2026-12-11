@@ -1,0 +1,242 @@
+---
+const faqs: Array<[string, string]> = [
+  ["What does a cleaning cost?", "The 6-month hygiene and exam is $195 with no deposit."],
+  ["What does the first visit cost?", "The new-patient exam with 3D X-ray is $149, with a $25 deposit due today."],
+  [
+    "How much is Invisalign, and what is due today?",
+    "Plans start at $4,800. The consult is $0 and the deposit due today is $50.",
+  ],
+  [
+    "How much is an implant consult, and what is due today?",
+    "Consults start at $3,400. The consult fee is $95 and the deposit due today is $50.",
+  ],
+  [
+    "Can I be seen today for pain?",
+    "The same-day emergency exam is $125 with a $25 deposit due today. Call (503) 555-0194 and we fit you into the next open window.",
+  ],
+  [
+    "Do you take my insurance?",
+    "Delta Dental Premier, Cigna DPPO, Aetna Dental PPO, Guardian and MetLife. We do not bill Medicaid / OHP directly.",
+  ],
+  [
+    "What if I need to reschedule?",
+    "Twice max, and deposits refund up to 24 hours before the visit. Call (503) 555-0194 to move a slot.",
+  ],
+  [
+    "Where are you, and when are you open?",
+    "1214 NW Flanders St, Portland, OR 97209 (Pearl District, Downtown). Mon–Fri 08:00–17:30, Sat 09:00–13:00, Sun closed. Step-free entry + elevator; paid garage at NW 12th + Flanders.",
+  ],
+];
+---
+
+<section class="faq-sec site-width" id="faq" aria-labelledby="faq-heading">
+  <div class="faq-card">
+    <div class="faq-title" data-reveal>
+      <h2 id="faq-heading">Questions we answer before you ask.</h2>
+      <a class="faq-cta" href="#book">Book a visit</a>
+    </div>
+    <div class="faq-list" data-reveal style="--reveal-delay: 80ms">
+      {
+        faqs.map(([q, a], i) => (
+          <div class={`acc-item${i === 0 ? " open" : ""}`} data-acc-item>
+            <button
+              type="button"
+              class="acc-trigger"
+              aria-expanded={i === 0 ? "true" : "false"}
+              aria-controls={`faq-panel-${i}`}
+            >
+              <span>{q}</span>
+              <span class="chev" aria-hidden="true" />
+            </button>
+            <div class="acc-body" id={`faq-panel-${i}`}>
+              <p>{a}</p>
+            </div>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<script>
+  const list = document.querySelector<HTMLElement>(".faq-list");
+  const items = Array.from(list?.querySelectorAll<HTMLElement>("[data-acc-item]") ?? []);
+  items.forEach((item) => {
+    const trigger = item.querySelector<HTMLButtonElement>(".acc-trigger");
+    trigger?.addEventListener("click", () => {
+      const willOpen = !item.classList.contains("open");
+      items.forEach((other) => {
+        other.classList.remove("open");
+        other.querySelector(".acc-trigger")?.setAttribute("aria-expanded", "false");
+      });
+      if (willOpen) {
+        item.classList.add("open");
+        trigger.setAttribute("aria-expanded", "true");
+      }
+    });
+  });
+</script>
+
+<style>
+  .faq-sec {
+    min-height: 100svh;
+    display: grid;
+    align-content: start;
+    padding-block: var(--space-2xl);
+    background: var(--color-ground-alabaster);
+    font-family: var(--font-body);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+  }
+
+  .faq-card {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-xl);
+    align-content: start;
+    align-items: start;
+    width: 100%;
+    color: var(--color-ink);
+  }
+
+  .faq-title {
+    position: static;
+  }
+
+  .faq-title h2 {
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    font-size: var(--type-h2);
+    line-height: 1.02;
+    letter-spacing: -0.015em;
+    max-width: 15ch;
+    margin: 0 0 var(--space-lg);
+    color: var(--color-ink);
+  }
+
+  .faq-cta {
+    display: inline-block;
+    background: var(--color-cta-orange);
+    color: #ffffff;
+    border: 1px solid var(--color-cta-orange);
+    border-radius: var(--radius-pill);
+    padding: 15px 28px;
+    font-weight: var(--weight-strong);
+    font-size: var(--type-body);
+    line-height: 1;
+    text-decoration: none;
+    transition:
+      background 180ms var(--ease-out),
+      transform 140ms var(--ease-out);
+  }
+  .faq-cta:hover {
+    background: var(--color-cta-orange-hover);
+    border-color: var(--color-cta-orange-hover);
+    transform: translateY(-1px);
+  }
+  .faq-cta:active {
+    transform: scale(0.97);
+  }
+
+  .faq-cta:focus-visible {
+    outline: thin solid var(--color-focus);
+    outline-offset: var(--space-2xs);
+  }
+
+  .acc-item {
+    border-bottom: thin solid var(--color-hairline);
+  }
+
+  .acc-trigger {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    text-align: left;
+    font-family: inherit;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-lg);
+    padding: var(--space-md) 0;
+    font-size: var(--type-h3);
+    font-weight: var(--weight-strong);
+    color: var(--color-ink);
+  }
+
+  .acc-trigger:hover .chev {
+    background: var(--color-cta-orange);
+    color: var(--color-surface-raised);
+  }
+
+  .acc-trigger:focus-visible {
+    outline: thin solid var(--color-focus);
+    outline-offset: var(--space-2xs);
+  }
+
+  .chev {
+    width: var(--space-lg);
+    height: var(--space-lg);
+    flex-shrink: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-chip);
+    color: var(--color-ink);
+    position: relative;
+    transition:
+      transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+      background 180ms var(--ease-out),
+      color 180ms var(--ease-out);
+  }
+
+  .chev::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 0.45em;
+    height: 0.45em;
+    border-right: thin solid currentcolor;
+    border-bottom: thin solid currentcolor;
+    transform: translateY(-0.125em) rotate(45deg);
+  }
+
+  .acc-item.open .chev {
+    transform: rotate(180deg);
+  }
+
+  .acc-body {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .acc-item.open .acc-body {
+    max-height: 220px;
+  }
+
+  .acc-body p {
+    margin: 0 0 var(--space-lg);
+    max-width: 64ch;
+    color: var(--color-text-muted);
+  }
+
+  @media (min-width: 1024px) {
+    /* Fixed top padding so the FAQ sits comfortably near the top of the section and opening an
+     * accordion item only grows downward without shifting the heading. */
+    .faq-sec {
+      padding-block: clamp(64px, 9svh, 104px) clamp(72px, 10svh, 120px);
+    }
+
+    .faq-card {
+      grid-template-columns: minmax(28rem, 5fr) 7fr;
+      gap: var(--space-2xl);
+      align-items: start;
+    }
+
+    .faq-title {
+      position: sticky;
+      top: calc(var(--space-2xl) + var(--space-md));
+      align-self: start;
+    }
+  }
+</style>

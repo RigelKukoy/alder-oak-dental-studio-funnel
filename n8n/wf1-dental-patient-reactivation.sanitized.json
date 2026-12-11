@@ -1,0 +1,1471 @@
+﻿{
+  "name": "Dental-Patient-Reactivation",
+  "nodes": [
+    {
+      "id": "wf1-wh-1",
+      "name": "Webhook",
+      "webhookId": "db901eab-2cc9-4e01-9989-95dbc095b7ba",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        120,
+        320
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dental-reactivation-run",
+        "responseMode": "responseNode",
+        "options": {},
+        "authentication": "headerAuth"
+      }
+    },
+    {
+      "id": "wf1-ss-1",
+      "name": "FetchServiceSheet",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        440,
+        320
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "o9NewEDRqhhIqmn1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "schema": [],
+          "value": {
+            "site_base_url": "={{ $json.body.site_base_url || 'https://alder-oak-dental.rigelworks.workers.dev' }}"
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "wf1-read-1",
+      "name": "ReadCsv",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        680,
+        320
+      ],
+      "parameters": {
+        "fileSelector": "/home/node/.n8n-files/alder_oak_patients_200.csv",
+        "options": {}
+      }
+    },
+    {
+      "id": "wf1-csv-1",
+      "name": "ParseCsv",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        320
+      ],
+      "parameters": {
+        "options": {
+          "headerRow": true
+        }
+      }
+    },
+    {
+      "id": "8b1c2d3e-4f50-4a61-9b72-100000000001",
+      "name": "LedgerOptOuts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "position": [
+        1160,
+        320
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "status",
+              "keyValue": "opted_out"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "returnAll": true,
+        "operation": "get"
+      }
+    },
+    {
+      "id": "hyg-1",
+      "name": "HygieneAndCopy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1640,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: hygiene filter against service-sheet/1 + the ledger opt-out rows, segment bucketing, bilingual copy, DRY_RUN + LIMIT guard\nconst body = ($('Webhook').first().json.body) || {};\nconst sheet = $('FetchServiceSheet').first().json;\nconst csvRows = $('ParseCsv').all().map((i) => i.json);\nconst rows = csvRows;\nconst ledgerOptOut = new Set($('LedgerOptOuts').all().map((i) => String((i.json || {}).lead_id || '')).filter((lid) => lid !== ''));\n\nconst g = $getWorkflowStaticData('global');\ng.aodResults = [];\ng.aodUpserts = [];\n\nconst dryRun = body.dry_run !== false;\nconst limit = Math.max(1, Math.min(Number(body.limit || 5), 200));\nconst campaignId = body.campaign_id || 'q4_2026_recall_v1';\nconst siteBase = (body.public_site_url || body.site_base_url || 'https://alder-oak-dental.rigelworks.workers.dev').replace(/\\/+$/, '');\nconst allowedZips = new Set(sheet.serviceAreaZips || []);\n\nconst counts = {\n  total_csv: rows.length,\n  dropped_opted_out: 0,\n  dropped_opted_out_ledger: 0,\n  dropped_out_of_area: 0,\n  dropped_already_booked: 0,\n  escalated_repeat_noshow: 0,\n  skipped_already_paid: 0,\n  dropped_unknown_service: 0,\n  eligible: 0,\n};\n\nconst eligible = [];\nfor (const r of rows) {\n  const lid = String(r.lead_id || '');\n  const ledgerOptedOut = ledgerOptOut.has(lid);\n  if (String(r.opted_out).toLowerCase() === 'true' || ledgerOptedOut) {\n    counts.dropped_opted_out++;\n    if (ledgerOptedOut) counts.dropped_opted_out_ledger++;\n    continue;\n  }\n  if (!allowedZips.has(String(r.zip || '').trim())) { counts.dropped_out_of_area++; continue; }\n  if (String(r.has_upcoming_booking).toLowerCase() === 'true') { counts.dropped_already_booked++; continue; }\n  if (Number(r.prior_noshows || 0) >= 2) { counts.escalated_repeat_noshow++; continue; }\n  if (String(r.deposit_status) === 'paid') { counts.skipped_already_paid++; continue; }\n  const svc = sheet.servicesByKey[r.service_key];\n  if (!svc) { counts.dropped_unknown_service++; continue; }\n  counts.eligible++;\n  eligible.push({ row: r, svc });\n}\n\nconst selected = eligible.slice(0, limit).map(({ row, svc }) => {\n  const lang = row.language === 'es' ? 'es' : 'en';\n  const reviveUrl = `${siteBase}/revive?seg=${encodeURIComponent(svc.segment)}&lid=${encodeURIComponent(row.lead_id)}&first_name=${encodeURIComponent(row.first_name)}&email=${encodeURIComponent(row.email)}`;\n  const copy = lang === 'es'\n    ? `Hola ${row.first_name}, en Alder & Oak Dental Studio tu ${svc.label} tiene un precio de ${svc.price.display}` + (svc.deposit.required ? ` (depósito ${svc.deposit.display}).` : '.')\n    : `Hi ${row.first_name}, your ${svc.label} at Alder & Oak Dental Studio is ${svc.price.display}` + (svc.deposit.required ? ` (${svc.deposit.display} deposit).` : '.');\n  return {\n    lead_id: row.lead_id,\n    campaign_id: campaignId,\n    segment: svc.segment,\n    service_key: row.service_key,\n    language: lang,\n    first_name: row.first_name,\n    last_name: row.last_name,\n    email: row.email,\n    phone: row.phone,\n    zip: String(row.zip || '').trim(),\n    patient_type: row.patient_type || 'existing',\n    prior_noshows: Number(row.prior_noshows || 0),\n    source: row.source || 'csv_reactivation',\n    price_cents: svc.price.amountCents,\n    deposit_cents: svc.deposit.amountCents,\n    deposit_required: Boolean(svc.deposit.required),\n    revive_url: reviveUrl,\n    copy,\n  };\n});\n\nreturn [{ json: { dry_run: dryRun, limit, campaign_id: campaignId, site_base_url: siteBase, counts, candidates: selected, servicesByKey: sheet.servicesByKey } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "pval-1",
+      "name": "PriceValidator",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1880,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: deterministic price validator - every $amount in copy must match service-sheet/1 or row is dropped\nconst data = $input.first().json;\nconst servicesByKey = data.servicesByKey || {};\nconst passed = [];\nconst dropped = [];\n\nfor (const c of (data.candidates || [])) {\n  const svc = servicesByKey[c.service_key];\n  if (!svc) { dropped.push({ lead_id: c.lead_id, reason: 'unknown_service' }); continue; }\n  const allowedAmounts = new Set([svc.price.display]);\n  if (svc.deposit && svc.deposit.display) allowedAmounts.add(svc.deposit.display);\n  if (svc.consultFee && svc.consultFee.display) allowedAmounts.add(svc.consultFee.display);\n\n  const foundAmounts = (c.copy.match(/\\$[0-9,]+(?:\\.\\d{2})?/g) || []);\n  const bad = foundAmounts.filter((amt) => !allowedAmounts.has(amt));\n  if (bad.length > 0) {\n    dropped.push({ lead_id: c.lead_id, service_key: c.service_key, reason: 'price_mismatch', bad_amounts: bad });\n  } else {\n    passed.push(c);\n  }\n}\n\nreturn [{\n  json: {\n    dry_run: data.dry_run,\n    limit: data.limit,\n    campaign_id: data.campaign_id,\n    site_base_url: data.site_base_url,\n    counts: {\n      ...data.counts,\n      selected: (data.candidates || []).length,\n      dropped_price_mismatch: dropped.length,\n      ready_to_send: passed.length,\n    },\n    dropped_price_rows: dropped,\n    passed_rows: passed,\n    sample_ready_lids: passed.map((p) => ({ lead_id: p.lead_id, segment: p.segment, service_key: p.service_key, language: p.language })),\n  },\n}];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "if-live",
+      "name": "IsLiveRun",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2220,
+        320
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "version": 2,
+            "typeValidation": "strict",
+            "leftValue": "",
+            "caseSensitive": true
+          },
+          "conditions": [
+            {
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true,
+              "id": "c-live",
+              "leftValue": "={{ $json.dry_run === false && $json.counts.ready_to_send > 0 }}"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "exp-1",
+      "name": "ExpandLeads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "onError": "continueErrorOutput",
+      "position": [
+        2900,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: fan out validated candidates into per-lead items and flag (lead, campaign) rows already in the ledger (FX-22); a failed ledger read throws instead of faking an empty set, so no send can start\nconst data = $('PriceValidator').first().json;\nconst campaign = String(data.campaign_id || '');\nconst ledgerRows = $('LedgerCampaign').all().map((i) => i.json || {});\nif (ledgerRows.some((r) => r && r.error)) throw new Error('ledger_campaign_read_failed');\nconst existing = new Set(ledgerRows.filter((r) => String(r.campaign_id) === campaign && r.lead_id).map((r) => String(r.lead_id)));\nconst rows = data.passed_rows || [];\nreturn rows.map((r) => ({\n  json: {\n    ...r,\n    skip_existing: existing.has(String(r.lead_id)),\n    deposit_status: r.deposit_required ? 'pending' : 'not_required',\n    noshow_risk_score: r.prior_noshows > 0 ? 45 : 20,\n    reschedule_count: 0,\n    stage_name: 'New / Reactivated',\n    tags: ['segment:' + r.segment, 'lang:' + r.language],\n    landing_url: r.revive_url,\n  },\n}));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "prep-ghl",
+      "name": "PrepareGhlInput",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: hand each non-skipped expanded lead to the GHL contact lookup unchanged\nreturn $input.all();",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "ghl-1",
+      "name": "UpsertGhlLead",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        4100,
+        400
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Q6WlRznA4KguRyjx",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "8b1c2d3e-4f50-4a61-9b72-100000000003",
+      "name": "PrepareSign",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4300,
+        400
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one AOD-Sign-PayLink input per successfully upserted lead; kind plan for unaccepted_plan\nconst g = $getWorkflowStaticData('global');\ng.aodUpserts = g.aodUpserts || [];\nconst items = $input.all();\nfor (const it of items) {\n  const u = it.json || {};\n  g.aodUpserts.push({ lead_id: u.lead_id, ghl_contact_id: u.ghl_contact_id || '' });\n}\nconst leads = $('PrepareGhlInput').all().map((i) => i.json || {});\nconst byLid = new Map(leads.map((l) => [String(l.lead_id), l]));\nconst base = $('HygieneAndCopy').first().json.site_base_url;\nreturn items.map((i) => {\n  const up = i.json || {};\n  const l = byLid.get(String(up.lead_id)) || {};\n  return { json: {\n    lid: up.lead_id,\n    service_key: l.service_key || '',\n    kind: l.segment === 'unaccepted_plan' ? 'plan' : 'pay',\n    base_url: base,\n  } };\n});",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "8b1c2d3e-4f50-4a61-9b72-100000000004",
+      "name": "SignLinks",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        4500,
+        400
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "py8fudtjnjXSWJDw"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "8b1c2d3e-4f50-4a61-9b72-100000000005",
+      "name": "PrepareSend",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4700,
+        400
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: assemble the I2 AOD-Send-Guarded input per signed lead, correlating by lid in the signed URL so a sibling lead failure cannot shift the pairing\nconst leads = $('PrepareGhlInput').all().map((i) => i.json || {});\nconst byLid = new Map(leads.map((l) => [String(l.lead_id), l]));\nconst upserts = $('UpsertGhlLead').all().map((i) => i.json || {});\nconst contactByLid = new Map(upserts.map((u) => [String(u.lead_id), String(u.ghl_contact_id || '')]));\nreturn $input.all().map((i) => {\n  const link = i.json || {};\n  let lid = '';\n  const m = String(link.url || '').match(/[?&]lid=([^&]+)/);\n  if (m) { try { lid = decodeURIComponent(m[1]); } catch (e) { lid = m[1]; } }\n  const l = byLid.get(lid) || {};\n  const isPlan = (l.segment || '') === 'unaccepted_plan';\n  const fields = { landing_url: l.revive_url };\n  if (isPlan && link.url) fields.plan_link_url = link.url;\n  return { json: {\n    lid,\n    campaign_id: l.campaign_id || '',\n    segment: l.segment || '',\n    service_key: l.service_key || '',\n    send_tag: isPlan ? 'send:plan_followup' : 'send:reactivation',\n    contact_id: contactByLid.get(lid) || '',\n    fields,\n  } };\n});",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "8b1c2d3e-4f50-4a61-9b72-100000000006",
+      "name": "SendGuarded",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        4900,
+        400
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "uCbEN0XiaCvWGPjI"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "dig-1",
+      "name": "BuildLiveDigest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6360,
+        140
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: aggregate guarded send results plus the pre-skip, opt-out and per-lead failure tallies into the ROI digest\nconst pv = $('PriceValidator').first().json;\nconst leads = $('ExpandLeads').all().map((i) => i.json || {});\nconst g = $getWorkflowStaticData('global');\nconst results = Array.isArray(g.aodResults) ? g.aodResults : [];\nconst sends = Array.isArray(g.aodUpserts) ? g.aodUpserts : [];\n\nconst tally = { sent: 0, skipped_existing: 0, skipped_optout: 0, failed: 0 };\nfor (const r of results) {\n  const k = r.result;\n  if (Object.prototype.hasOwnProperty.call(tally, k)) tally[k]++;\n  else tally.failed++;\n}\nconst skippedExisting = tally.skipped_existing;\nconst optedOutDropped = Number(pv.counts.dropped_opted_out || 0);\nconst skippedOptoutDispatch = tally.skipped_optout;\nconst skippedOptout = optedOutDropped + skippedOptoutDispatch;\n// order-independent: every dispatch lead ends sent, skipped, or failed\r\nconst failed = Math.max(0, Number(pv.counts.ready_to_send || 0) - tally.sent - skippedExisting - skippedOptoutDispatch);\n\nconst totalPipelineCents = leads.reduce((acc, r) => acc + Number(r.price_cents || 0), 0);\nconst bySegment = {};\nfor (const r of leads) bySegment[r.segment] = (bySegment[r.segment] || 0) + 1;\nconst ghlOk = sends.filter((s) => s.ghl_contact_id).length;\nconst digestText = [\n  'Alder & Oak Reactivation ROI Digest (' + pv.campaign_id + ')',\n  'Mode: LIVE | Sent: ' + tally.sent + '/' + pv.counts.ready_to_send + ' | Skipped existing: ' + skippedExisting + ' | Skipped opt-out: ' + skippedOptout + ' | Failed: ' + failed + ' | Pipeline: $' + (totalPipelineCents / 100).toLocaleString('en-US'),\n  'Segments: ' + Object.entries(bySegment).map(([k, v]) => k + '=' + v).join(', '),\n  'Dropped: out_of_area=' + pv.counts.dropped_out_of_area + ', opted_out=' + optedOutDropped + ' (ledger=' + pv.counts.dropped_opted_out_ledger + '), booked=' + pv.counts.dropped_already_booked + ', repeat_noshow=' + pv.counts.escalated_repeat_noshow + ', paid=' + pv.counts.skipped_already_paid + ', price_mismatch=' + pv.counts.dropped_price_mismatch,\n].join('\\n');\n\nreturn [{\n  json: {\n    ok: true,\n    dry_run: false,\n    limit: pv.limit,\n    campaign_id: pv.campaign_id,\n    site_base_url: pv.site_base_url,\n    sent: tally.sent,\n    skipped_existing: skippedExisting,\n    skipped_optout: skippedOptout,\n    failed,\n    counts: {\n      ...pv.counts,\n      ghl_upserted: ghlOk,\n      sent: tally.sent,\n      skipped_existing: skippedExisting,\n      skipped_optout: skippedOptout,\n      failed,\n    },\n    pipeline_value_dollars: totalPipelineCents / 100,\n    by_segment: bySegment,\n    dropped_price_rows: pv.dropped_price_rows,\n    slack_digest: digestText,\n    sample_upserted: sends.slice(0, 5).map((s) => ({ lead_id: s.lead_id, contact_id: s.ghl_contact_id || '' })),\n    sample_results: results.slice(0, 5).map((r) => ({ result: r.result || '', reason_code: r.reason_code || '' })),\n  },\n}];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "8b1c2d3e-4f50-4a61-9b72-100000000002",
+      "name": "BuildDryDigest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6360,
+        440
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: dry runs return the same count shape with zero side effects (no ledger write, no GHL write, no tag)\nconst pv = $('PriceValidator').first().json;\nconst optedOutDropped = Number(pv.counts.dropped_opted_out || 0);\nreturn [{\n  json: {\n    ok: true,\n    dry_run: true,\n    limit: pv.limit,\n    campaign_id: pv.campaign_id,\n    site_base_url: pv.site_base_url,\n    sent: 0,\n    skipped_existing: 0,\n    skipped_optout: optedOutDropped,\n    failed: 0,\n    counts: {\n      ...pv.counts,\n      sent: 0,\n      skipped_existing: 0,\n      skipped_optout: optedOutDropped,\n      failed: 0,\n    },\n    dropped_price_rows: pv.dropped_price_rows,\n    sample_ready_lids: pv.sample_ready_lids,\n  },\n}];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "resp-1",
+      "name": "RespondDigest",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        6600,
+        300
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "respondWith": "firstIncomingItem"
+      }
+    },
+    {
+      "id": "st-1",
+      "name": "Note Security",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        100
+      ],
+      "parameters": {
+        "color": 3,
+        "width": 280,
+        "height": 380,
+        "content": "## 1. Security Gate\nAuthenticates X-Booking-Secret via AOD Booking Secret credential. Rejects unauthorized callers with 403; a bad header never reaches the loader."
+      }
+    },
+    {
+      "id": "st-2",
+      "name": "Note Load",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        380,
+        100
+      ],
+      "parameters": {
+        "color": 5,
+        "width": 1140,
+        "height": 420,
+        "content": "## 2. Load Sheet, CSV & Opt-Outs\nFetches service-sheet/1, parses the 200-patient CSV, then reads every `opted_out` row of dental_revenue_ledger. A sheet/CSV/Data Table failure throws loud and reaches AOD-Error-Alert."
+      }
+    },
+    {
+      "id": "st-3",
+      "name": "Note Hygiene",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        100
+      ],
+      "parameters": {
+        "color": 6,
+        "width": 520,
+        "height": 420,
+        "content": "## 3. Hygiene & Price Guard\nDrops opted-out rows (CSV flag OR any ledger `opted_out` row for the lid), out-of-area ZIP, booked, repeat no-show and paid rows, then drops any copy whose $ amount mismatches the sheet. Nothing is written here."
+      }
+    },
+    {
+      "id": "st-4",
+      "name": "Note Route",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2160,
+        100
+      ],
+      "parameters": {
+        "color": 6,
+        "width": 420,
+        "height": 420,
+        "content": "## 4. Dry Run vs Live\nRoutes `dry_run=false` with ready leads into live dispatch; dry runs return the count-only digest immediately with zero side effects."
+      }
+    },
+    {
+      "id": "st-5",
+      "name": "Note Live",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        100
+      ],
+      "parameters": {
+        "color": 4,
+        "width": 3600,
+        "height": 760,
+        "content": "## 5. Live Dispatch (guarded send only)\nReads the campaign's ledger rows once and skips any `(lead_id, campaign_id)` that already exists, then looks up each lead's GHL contact by email: `dnd` or `opted_out` means no upsert and no send (the ledger records the opt-out). Otherwise it upserts with no `send:*` tag, signs the 30-day `/plan` link, and sends through AOD-Send-Guarded. Every lead error is counted on its error output and one `reactivation_lead_failed` alert is raised after the run; the run still replies 200 with counts."
+      }
+    },
+    {
+      "id": "st-6",
+      "name": "Note Output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        6300,
+        100
+      ],
+      "parameters": {
+        "color": 4,
+        "width": 560,
+        "height": 560,
+        "content": "## 6. ROI Digest Reply\nReturns the ROI digest plus `{sent, skipped_existing, skipped_optout, failed}` counts to the caller; skipped opt-outs combine the ledger/CSV hygiene drops with the GHL dnd gate, and skipped-existing includes the campaign pre-skip."
+      }
+    },
+    {
+      "id": "dbd8c972-b34a-4937-a1f7-f24c96060aa4",
+      "name": "LedgerCampaign",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2700,
+        200
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "campaign_id",
+              "keyValue": "={{ $('HygieneAndCopy').first().json.campaign_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "returnAll": true,
+        "operation": "get"
+      }
+    },
+    {
+      "id": "3117a63e-8608-4113-a734-4f1ecdc3c676",
+      "name": "SkipExistingGate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3100,
+        200
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "version": 2,
+            "typeValidation": "strict",
+            "leftValue": "",
+            "caseSensitive": true
+          },
+          "conditions": [
+            {
+              "id": "2b94857e-d950-4895-814d-34a6487597f5",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true,
+              "leftValue": "={{ $json.skip_existing === true }}"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "27f5d37c-f7e3-4a69-8dd5-7f0d754aa798",
+      "name": "ResultSkippedExisting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: count FX-22 pre-skipped leads (one campaign row already exists) without any GHL call\nreturn $input.all().map((i) => ({ json: { lid: (i.json || {}).lead_id || '', result: 'skipped_existing' } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "d763399a-59af-4589-b60c-1776ea1552d3",
+      "name": "LookupContact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        3500,
+        200
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://services.leadconnectorhq.com/contacts/?locationId=sBOsNPFLtW9D7yanTgLg&query={{ encodeURIComponent($json.email || '') }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "eef2b5d3-e93d-4ca0-89d2-968c88024dec",
+      "name": "ContactGate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3700,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: correlate each GHL lookup response to its lead by position and apply the FX-02 GHL-side opt-out gate\nconst leads = $('PrepareGhlInput').all().map((i) => i.json || {});\nconst resps = $input.all().map((i) => i.json || {});\nreturn leads.map((l, i) => {\n  const r = resps[i] || {};\n  const err = r.error ? String(typeof r.error === 'string' ? r.error : (r.error.message || 'lookup_error')) : '';\n  const list = Array.isArray(r.contacts) ? r.contacts : (r.contact ? [r.contact] : []);\n  const c = list[0] || null;\n  const tags = c && Array.isArray(c.tags) ? c.tags.map(String) : [];\n  const opted = !!c && (c.dnd === true || tags.includes('opted_out'));\n  return { json: Object.assign({}, l, {\n    lookup_ok: err === '',\n    lookup_error: err,\n    ghl_contact_id_lookup: c && c.id ? String(c.id) : '',\n    ghl_opted_out: opted,\n  }) };\n});",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "a685bd23-7d1e-47df-92ca-11b7ab774f35",
+      "name": "RouteAfterLookup",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        3900,
+        200
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 3,
+        "output": "={{ !$json.lookup_ok ? 2 : ($json.ghl_opted_out ? 1 : 0) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "a20e90bf-9348-4898-a2f0-3c4525f914ce",
+      "name": "LookupFailed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3900,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: count a failed GHL contact lookup as one failed lead and keep the run alive\nreturn $input.all().map((i) => ({ json: { lid: (i.json || {}).lead_id || '', result: 'failed', reason: 'contact_lookup_failed' } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "bbef4faa-749d-4afe-8bbe-8106ffb20a4f",
+      "name": "PrepOptOutLedger",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4100,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: build the I1 opt_out_lead payload (valid service_key + segment) for a GHL-side opt-out\nreturn $input.all().map((i) => { const d = i.json || {}; return { json: { op: 'opt_out_lead', lead_id: d.lead_id, service_key: d.service_key, segment: d.segment, ghl_contact_id: d.ghl_contact_id_lookup || '' } }; });",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "4b624c31-9ef5-41b7-b36f-6eb9d610a0e3",
+      "name": "LedgerOptOut",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "onError": "continueErrorOutput",
+      "position": [
+        4300,
+        620
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cb1QcZ6LBQ1fqlDp"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "59e0ddbc-5af5-467a-b7e7-852bdd2208a3",
+      "name": "OptOutResult",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4500,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: map the I1 opt_out_lead response to the run result (ok => skipped_optout, else failed)\nreturn $input.all().map((i) => { const r = i.json || {}; const ok = r.ok === true || r.result === 'opted_out_rows'; return { json: { lid: r.lead_id || '', result: ok ? 'skipped_optout' : 'failed', reason: ok ? '' : (r.result || 'ledger_optout_error') } }; });",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "02f1cd22-76bb-4026-bae4-62a66c7f5d8f",
+      "name": "OptOutFailed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4700,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: count a thrown opt-out ledger call as one failed lead (no PII)\nreturn $input.all().map(() => ({ json: { result: 'failed', reason: 'ledger_optout_error' } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "af0cfd88-b4b3-4fd1-b813-b44e16ab5b72",
+      "name": "UpsertFailed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4900,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: count a thrown GHL upsert as one failed lead and continue the run\nreturn $input.all().map(() => ({ json: { result: 'failed', reason: 'ghl_upsert_error' } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "9a320823-f7bd-4e7f-8800-1f5766b92cff",
+      "name": "SignFailed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5100,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: count a thrown plan-link signing as one failed lead and continue the run\nreturn $input.all().map(() => ({ json: { result: 'failed', reason: 'sign_error' } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "b5d0d997-f39a-4717-8d12-d1ea307c1553",
+      "name": "SendFailed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5300,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: count a thrown AOD-Send-Guarded call as one failed lead and continue the run\nreturn $input.all().map(() => ({ json: { result: 'failed', reason: 'send_error' } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "73d8925f-598c-4c93-bcaf-965b16844d65",
+      "name": "OutcomeGate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5100,
+        400
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one failure tally after the per-lead loop; results live in workflow static data so multi-branch execution cannot split the count\nconst g = $getWorkflowStaticData('global');\nconst results = Array.isArray(g.aodResults) ? g.aodResults : [];\nconst failed = results.filter((x) => x && x.result === 'failed').length;\nreturn [{ json: { failed, kind: 'poll_failure', workflow: 'Dental-Patient-Reactivation', detail_code: 'reactivation_lead_failed' } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "a51f27d5-9795-4abb-b1a4-9bdcbe68c909",
+      "name": "AlertOnFailure",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5300,
+        400
+      ],
+      "parameters": {
+        "options": {},
+        "conditions": {
+          "options": {
+            "version": 2,
+            "typeValidation": "strict",
+            "leftValue": "",
+            "caseSensitive": true
+          },
+          "conditions": [
+            {
+              "id": "aa84b585-2578-43f6-9c5b-b2dc4f911f68",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": true,
+              "leftValue": "={{ $json.failed > 0 }}"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "9da738ea-9d85-409e-aec4-06db0d6c7729",
+      "name": "ReactivationAlert",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "executeOnce": true,
+      "position": [
+        5500,
+        400
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "workflowInputs": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "loop-leads-1",
+      "name": "LoopLeads",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        3030,
+        400
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "collect-outcome-1",
+      "name": "CollectOutcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5600,
+        620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: accumulate each per-lead terminal result in workflow static data so the post-loop alert and digest see one complete tally\nconst g = $getWorkflowStaticData('global');\ng.aodResults = g.aodResults || [];\nconst out = $input.all().map((i) => ({ json: i.json || {} }));\nfor (const item of out) {\n  const d = item.json;\n  g.aodResults.push({ result: d.result || 'failed', lid: d.lid || d.lead_id || '' });\n}\nreturn out;",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "l79x-wf1-prep-ledger-alert",
+      "name": "PrepLedgerReadAlert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2740,
+        1000
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Why Code: builds the frozen I5 poll_failure input for a failed campaign ledger read; the run then stops before any send\nreturn [{ json: { kind: 'poll_failure', workflow: 'Dental-Patient-Reactivation', detail_code: 'wf1_ledger_read_failed' } }];"
+      }
+    },
+    {
+      "id": "l79x-wf1-alert-ledger",
+      "name": "AlertLedgerRead",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        2960,
+        1000
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "l79x-wf1-resp-ledger",
+      "name": "RespondLedgerUnavailable",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3180,
+        1000
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"ledger_unavailable\"}",
+        "options": {
+          "responseCode": 503
+        }
+      }
+    },
+    {
+      "id": "l79x-wf1-prep-sheet-alert",
+      "name": "PrepSheetFetchFailed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3440,
+        1000
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Why Code: builds the frozen I5 poll_failure input for a failed service-sheet fetch; the run then stops before any send\nreturn [{ json: { kind: 'poll_failure', workflow: 'Dental-Patient-Reactivation', detail_code: 'service_sheet_fetch_failed' } }];"
+      }
+    },
+    {
+      "id": "l79x-wf1-alert-sheet",
+      "name": "AlertSheetFetchFailed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "onError": "continueRegularOutput",
+      "position": [
+        3660,
+        1000
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "l79x-wf1-resp-sheet",
+      "name": "RespondSheetUnavailable",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3880,
+        1000
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false,\"error\":\"service_sheet_unavailable\"}",
+        "options": {
+          "responseCode": 503
+        }
+      }
+    },
+    {
+      "id": "l79x-wf1-note-failure",
+      "name": "## 7. Failure Stop",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        900
+      ],
+      "parameters": {
+        "width": 1500,
+        "height": 300,
+        "color": 6,
+        "content": "## 7. Failure Stop\nA campaign-ledger read failure or a service-sheet fetch failure raises one PII-free `AOD-Alert` (`poll_failure`) and replies `503`, with no GHL write and no send. Failure path: even when the alert itself fails, the `503` responder still runs and the run stops."
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "FetchServiceSheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FetchServiceSheet": {
+      "main": [
+        [
+          {
+            "node": "ReadCsv",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PrepSheetFetchFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReadCsv": {
+      "main": [
+        [
+          {
+            "node": "ParseCsv",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ParseCsv": {
+      "main": [
+        [
+          {
+            "node": "LedgerOptOuts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LedgerOptOuts": {
+      "main": [
+        [
+          {
+            "node": "HygieneAndCopy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HygieneAndCopy": {
+      "main": [
+        [
+          {
+            "node": "PriceValidator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PriceValidator": {
+      "main": [
+        [
+          {
+            "node": "IsLiveRun",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IsLiveRun": {
+      "main": [
+        [
+          {
+            "node": "LedgerCampaign",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "BuildDryDigest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LedgerCampaign": {
+      "main": [
+        [
+          {
+            "node": "ExpandLeads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ExpandLeads": {
+      "main": [
+        [
+          {
+            "node": "LoopLeads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PrepLedgerReadAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LoopLeads": {
+      "main": [
+        [
+          {
+            "node": "OutcomeGate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SkipExistingGate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SkipExistingGate": {
+      "main": [
+        [
+          {
+            "node": "ResultSkippedExisting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PrepareGhlInput",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ResultSkippedExisting": {
+      "main": [
+        [
+          {
+            "node": "CollectOutcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepareGhlInput": {
+      "main": [
+        [
+          {
+            "node": "LookupContact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LookupContact": {
+      "main": [
+        [
+          {
+            "node": "ContactGate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ContactGate": {
+      "main": [
+        [
+          {
+            "node": "RouteAfterLookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RouteAfterLookup": {
+      "main": [
+        [
+          {
+            "node": "UpsertGhlLead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PrepOptOutLedger",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LookupFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepOptOutLedger": {
+      "main": [
+        [
+          {
+            "node": "LedgerOptOut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LedgerOptOut": {
+      "main": [
+        [
+          {
+            "node": "OptOutResult",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "OptOutFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OptOutResult": {
+      "main": [
+        [
+          {
+            "node": "CollectOutcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OptOutFailed": {
+      "main": [
+        [
+          {
+            "node": "CollectOutcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LookupFailed": {
+      "main": [
+        [
+          {
+            "node": "CollectOutcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "UpsertGhlLead": {
+      "main": [
+        [
+          {
+            "node": "PrepareSign",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "UpsertFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "UpsertFailed": {
+      "main": [
+        [
+          {
+            "node": "CollectOutcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepareSign": {
+      "main": [
+        [
+          {
+            "node": "SignLinks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SignLinks": {
+      "main": [
+        [
+          {
+            "node": "PrepareSend",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SignFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SignFailed": {
+      "main": [
+        [
+          {
+            "node": "CollectOutcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepareSend": {
+      "main": [
+        [
+          {
+            "node": "SendGuarded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SendGuarded": {
+      "main": [
+        [
+          {
+            "node": "CollectOutcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SendFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SendFailed": {
+      "main": [
+        [
+          {
+            "node": "CollectOutcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CollectOutcome": {
+      "main": [
+        [
+          {
+            "node": "LoopLeads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OutcomeGate": {
+      "main": [
+        [
+          {
+            "node": "AlertOnFailure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AlertOnFailure": {
+      "main": [
+        [
+          {
+            "node": "ReactivationAlert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "BuildLiveDigest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReactivationAlert": {
+      "main": [
+        [
+          {
+            "node": "BuildLiveDigest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildLiveDigest": {
+      "main": [
+        [
+          {
+            "node": "RespondDigest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildDryDigest": {
+      "main": [
+        [
+          {
+            "node": "RespondDigest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepLedgerReadAlert": {
+      "main": [
+        [
+          {
+            "node": "AlertLedgerRead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AlertLedgerRead": {
+      "main": [
+        [
+          {
+            "node": "RespondLedgerUnavailable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepSheetFetchFailed": {
+      "main": [
+        [
+          {
+            "node": "AlertSheetFetchFailed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AlertSheetFetchFailed": {
+      "main": [
+        [
+          {
+            "node": "RespondSheetUnavailable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "binaryMode": "separate",
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

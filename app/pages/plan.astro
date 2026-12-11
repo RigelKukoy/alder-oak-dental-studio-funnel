@@ -1,0 +1,246 @@
+---
+// Treatment-plan page (/plan?lid=…&service=…&exp=…&sig=…). Reads the query string at request time, so
+// it is server-rendered and noindex. Every price, deposit and financing figure comes from
+// lib/serviceSheet.ts; an unknown lid or service is dropped silently rather than echoed. exp/sig are
+// shape-checked and passed through to /pay untouched (only POST /api/pay verifies them). The page
+// only links to /pay — it never takes money itself.
+import Base from "../layouts/Base.astro";
+import DarkCardShell from "../../components/DarkCardShell.astro";
+import { findService, SERVICES, type Service } from "../../lib/serviceSheet";
+import { LID } from "../../lib/intakeRules";
+import { formatCents } from "../../lib/money";
+import { payLinkShapeOk } from "../../lib/payLink";
+
+export const prerender = false;
+
+const PLAN_KEYS = ["invisalign_consult", "implant_consult"] as const;
+
+const params = Astro.url.searchParams;
+const lidParam = params.get("lid");
+const lid = lidParam !== null && LID.test(lidParam) ? lidParam : null;
+const serviceParam = params.get("service");
+// The signature is computed over `lid|service|exp`, so the query service must reach /pay with the
+// exact spelling it was signed with (A1). A known key therefore selects the one card for that service
+// and its CTA reuses the canonical key, which is the query string itself; an unknown key falls back to
+// the two plan cards, whose links cannot verify against a signature for anything else.
+const linkService = serviceParam !== null ? findService(serviceParam) : undefined;
+const services: readonly Service[] =
+  linkService !== undefined
+    ? [linkService]
+    : SERVICES.filter((s) => (PLAN_KEYS as readonly string[]).includes(s.key));
+const exp = params.get("exp");
+const sig = params.get("sig");
+const signature = exp !== null && sig !== null && payLinkShapeOk(exp, sig) ? { exp, sig } : null;
+
+const PHONE_LABEL = "(503) 555-0194";
+const PHONE_HREF = "tel:+15035550194";
+
+function payHref(serviceKey: string): string {
+  const parts = [`service=${encodeURIComponent(serviceKey)}`];
+  if (lid !== null) parts.unshift(`lid=${encodeURIComponent(lid)}`);
+  if (signature !== null) {
+    parts.push(`exp=${encodeURIComponent(signature.exp)}`, `sig=${encodeURIComponent(signature.sig)}`);
+  }
+  return `/pay?${parts.join("&")}`;
+}
+---
+
+<Base title="Your treatment plan | Alder & Oak Dental Studio" noindex>
+  <DarkCardShell labelledBy="plan-heading" align="left">
+    <p class="plan-kicker">Treatment plan</p>
+    <h1 id="plan-heading">Your plan, in writing</h1>
+    <p class="plan-lede">
+      The same numbers we printed at your consult: the starting price, the deposit that holds your
+      chair, and what it looks like spread over a year or two.
+    </p>
+
+      <div class="plan-cards">
+        {
+          services.map((s) => (
+            <article class="plan-card" aria-labelledby={`plan-${s.key}`}>
+              <h2 id={`plan-${s.key}`}>{s.label}</h2>
+              <p class="plan-price">
+                {s.price.kind === "starting_at" && <span class="plan-price-from">From</span>}{" "}
+                <strong>{s.price.display}</strong>
+              </p>
+              <p class="plan-deposit">
+                <strong>{s.deposit.display}</strong> deposit reserves your consult and is credited
+                toward treatment.
+              </p>
+
+              <h3>What&rsquo;s included</h3>
+              <ul class="plan-list">
+                <li>Consult and 3D scan</li>
+                <li>Written treatment plan</li>
+                <li>Deposit credited toward treatment</li>
+              </ul>
+
+              {/* Only a treatment priced "from" is financed; a fixed one-off fee has no monthly plan. */}
+              {s.price.kind === "starting_at" && (
+                <>
+                  <h3>Financing preview</h3>
+                  <dl class="plan-months">
+                    <div>
+                      <dt>12 monthly payments</dt>
+                      <dd>{formatCents(Math.ceil(s.price.amountCents / 12))}</dd>
+                    </div>
+                    <div>
+                      <dt>24 monthly payments</dt>
+                      <dd>{formatCents(Math.ceil(s.price.amountCents / 24))}</dd>
+                    </div>
+                  </dl>
+                  <p class="plan-fine">
+                    Illustrative, 0% APR in-house plan, subject to approval.
+                  </p>
+                </>
+              )}
+
+              <a class="plan-cta" href={payHref(s.key)}>Reserve with your deposit</a>
+            </article>
+          ))
+        }
+      </div>
+
+      <p class="plan-call">
+        Rather talk it through? Call <a href={PHONE_HREF}>{PHONE_LABEL}</a>.
+      </p>
+  </DarkCardShell>
+</Base>
+
+<style>
+  .plan-kicker {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  h1 {
+    margin: 0 0 var(--space-sm);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    letter-spacing: -0.02em;
+    font-size: clamp(34px, 3.8vw, 52px);
+    line-height: 1.04;
+  }
+  .plan-lede {
+    margin: 0 0 var(--space-xl);
+    max-width: 64ch;
+    font-size: var(--type-lede);
+    color: rgba(238, 242, 239, 0.82);
+  }
+  .plan-cards {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-lg);
+  }
+  @media (min-width: 900px) {
+    .plan-cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .plan-card {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(238, 242, 239, 0.14);
+    border-radius: var(--radius-media);
+    padding: clamp(24px, 3vw, 36px);
+    display: flex;
+    flex-direction: column;
+  }
+  .plan-card h2 {
+    margin: 0 0 var(--space-xs);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    font-size: clamp(24px, 2.2vw, 30px);
+    line-height: 1.12;
+    letter-spacing: -0.015em;
+  }
+  .plan-price {
+    margin: 0 0 var(--space-2xs);
+    font-size: 18px;
+    color: var(--color-text-on-dark);
+  }
+  .plan-price strong {
+    font-size: 28px;
+    font-weight: var(--weight-strong);
+  }
+  .plan-price-from {
+    color: rgba(238, 242, 239, 0.72);
+  }
+  .plan-deposit {
+    margin: 0 0 var(--space-lg);
+    font-size: var(--type-body);
+    color: rgba(238, 242, 239, 0.82);
+  }
+  .plan-card h3 {
+    margin: 0 0 var(--space-xs);
+    font-size: 13px;
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  .plan-list {
+    margin: 0 0 var(--space-lg);
+    padding-inline-start: 18px;
+    font-size: var(--type-body);
+    line-height: 1.7;
+    color: rgba(238, 242, 239, 0.88);
+  }
+  .plan-months {
+    margin: 0 0 var(--space-xs);
+    display: grid;
+    gap: var(--space-2xs);
+  }
+  .plan-months div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-md);
+    border-top: 1px solid rgba(238, 242, 239, 0.12);
+    padding-block: var(--space-xs);
+  }
+  .plan-months dt {
+    color: rgba(238, 242, 239, 0.78);
+    font-size: 16px;
+  }
+  .plan-months dd {
+    margin: 0;
+    font-weight: var(--weight-strong);
+    font-size: 16px;
+    color: var(--color-text-on-dark);
+  }
+  .plan-fine {
+    margin: 0 0 var(--space-lg);
+    font-size: 13.5px;
+    color: rgba(238, 242, 239, 0.68);
+  }
+  .plan-cta {
+    margin-block-start: auto;
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 var(--space-lg);
+    border-radius: var(--radius-pill);
+    background: var(--color-cta-orange);
+    color: #fff;
+    font-size: 16px;
+    font-weight: var(--weight-strong);
+    text-decoration: none;
+    transition: background var(--duration-fast) var(--ease-out), transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .plan-cta:hover {
+    background: var(--color-cta-orange-hover);
+    color: #fff;
+  }
+  .plan-cta:active {
+    transform: scale(0.88);
+    transition: transform 0.08s ease-out;
+  }
+  .plan-call {
+    margin: var(--space-xl) 0 0;
+    font-size: var(--type-meta);
+    color: rgba(238, 242, 239, 0.78);
+  }
+</style>

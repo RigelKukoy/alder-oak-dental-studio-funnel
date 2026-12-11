@@ -1,0 +1,2307 @@
+﻿{
+  "name": "Dental-NoShow-And-Plan-State-Machine",
+  "nodes": [
+    {
+      "id": "wf4-note-1",
+      "name": "Note 1 Auth & Snapshot",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        120
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## 1. Auth & Tick Lock | Runs every 15 min (or via `POST /webhook/dental-wf4-tick` with `X-Booking-Secret`). One tick at a time: a same-bucket `tick_lock_*` row is inserted, the oldest fresh row wins the election and the loser ticks exit with `{ok:true, skipped:\"tick_in_progress\"}` before any GHL call. The winner loads every `dental_revenue_ledger` row (no row cap) so the poll can repair any missed state. Failure path: a crashed tick leaves its lock row behind; it is ignored after 14 min.",
+        "height": 780,
+        "width": 660
+      }
+    },
+    {
+      "id": "wf4-sched-1",
+      "name": "Schedule15m",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        80,
+        260
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-wh-1",
+      "name": "WebhookTick",
+      "webhookId": "aod-dental-wf4-tick-v1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        80,
+        460
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "options": {},
+        "path": "dental-wf4-tick",
+        "responseMode": "responseNode",
+        "authentication": "headerAuth"
+      }
+    },
+    {
+      "id": "wf4-dt-snap",
+      "name": "LoadLedgerSnapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        500,
+        340
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "operation": "get",
+        "returnAll": true
+      }
+    },
+    {
+      "id": "wf4-code-cals",
+      "name": "BuildCalendarQueries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        340
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: generates the 4 GHL Native Calendar poll descriptors for [now-30m, now+90d]\nconst now = Date.now();\nconst startTime = now - 30 * 60 * 1000;\nconst endTime = now + 90 * 24 * 60 * 60 * 1000;\nconst calendars = [\n  { name: 'hygiene', id: '9WvjVsW2FpW4l0H5f1XE' },\n  { name: 'new_patient', id: 'aaXMG2tr11RaGjU1Ix49' },\n  { name: 'consult', id: 'DkEb04lZHulD5bIn83Hr' },\n  { name: 'emergency', id: 'gJ7hOjySCIf6oxsbcHzy' },\n];\nreturn calendars.map((c) => ({\n  json: {\n    calendarName: c.name,\n    calendarId: c.id,\n    startTime,\n    endTime,\n  },\n}));"
+      }
+    },
+    {
+      "id": "wf4-http-cals",
+      "name": "PollCalendarEvents",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "position": [
+        1040,
+        340
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchInterval": 500,
+              "batchSize": 2
+            }
+          },
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "url": "=https://services.leadconnectorhq.com/calendars/events?locationId=sBOsNPFLtW9D7yanTgLg&calendarId={{ $json.calendarId }}&startTime={{ $json.startTime }}&endTime={{ $json.endTime }}"
+      }
+    },
+    {
+      "id": "wf4-http-convs",
+      "name": "PollInboundReplies",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "position": [
+        1280,
+        340
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "method": "GET",
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "url": "https://services.leadconnectorhq.com/conversations/search?locationId=sBOsNPFLtW9D7yanTgLg&lastMessageDirection=inbound&limit=20"
+      }
+    },
+    {
+      "id": "wf4-code-reconcile",
+      "name": "MapAndReconcile",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        340
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: joins polled GHL calendar events + inbound conversations against the ledger snapshot, emits AOD-Apply-GHL-Event items + Part B/C counts\nconst ledgerRows = $('LoadLedgerSnapshot').all().map((i) => i.json).filter((r) => r && r.lead_id);\nconst OPEN_STATUSES = new Set(['pending', 'matched', 'sent', 'replied']);\nconst byContact = new Map();\nfor (const r of ledgerRows) {\n  if (!r.ghl_contact_id) continue;\n  const prev = byContact.get(r.ghl_contact_id);\n  // A contact with an old booked/paid row and a fresh sent row must map to the fresh one,\n  // otherwise the poll can never repair the row it is supposed to watch.\n  if (!prev || OPEN_STATUSES.has(r.status) || !OPEN_STATUSES.has(prev.status)) {\n    byContact.set(r.ghl_contact_id, r);\n  }\n}\n\nconst calBodies = $('PollCalendarEvents').all().map((i) => (i.json && i.json.body) || {});\nconst convBodies = $('PollInboundReplies').all().map((i) => (i.json && i.json.body) || {});\nconst convResponse = convBodies.find((b) => Array.isArray(b.conversations)) || {};\nconst toIso = (v) => {\n  const d = new Date(v);\n  return Number.isNaN(d.getTime()) ? '' : d.toISOString();\n};\n\nconst eventsToApply = [];\nconst seen = new Set();\nlet totalCalEvents = 0;\nlet noshowCandidates = 0;\n\nfor (const resp of calBodies) {\n  const evts = Array.isArray(resp.events) ? resp.events : [];\n  totalCalEvents += evts.length;\n  for (const ev of evts) {\n    const cid = ev.contactId || '';\n    const row = byContact.get(cid);\n    if (ev.appointmentStatus === 'noshow' && row && Number(row.reschedule_count || 0) < 2) {\n      noshowCandidates++;\n    }\n    if (!row || !ev.id || ev.appointmentStatus === 'cancelled') continue;\n    const occurred = toIso(ev.dateAdded) || new Date().toISOString();\n    const key = 'appointment_booked:' + String(ev.id) + ':' + occurred;\n    if (seen.has(key)) continue;\n    seen.add(key);\n    eventsToApply.push({\n      event: 'appointment_booked',\n      contact_id: cid,\n      lead_id: row.lead_id,\n      appointment_id: String(ev.id),\n      appointment_start_utc: ev.startTime || '',\n      occurred_at: occurred,\n      event_dedupe_key: key,\n      source: 'wf4_poll',\n    });\n  }\n}\n\n// FX-08: the search payload carries no lastMessageId, so the reply is keyed on\n// the conversation id + lastMessageDate, both of which the search API returns.\nconst convs = Array.isArray(convResponse.conversations) ? convResponse.conversations : [];\nfor (const c of convs) {\n  const cid = c.contactId || '';\n  const row = byContact.get(cid);\n  const convId = c.id ? String(c.id) : '';\n  const occurred = toIso(c.lastMessageDate);\n  if (!row || !convId || !occurred) continue;\n  const key = 'customer_replied:' + convId + ':' + occurred;\n  if (seen.has(key)) continue;\n  seen.add(key);\n  eventsToApply.push({\n    event: 'customer_replied',\n    contact_id: cid,\n    lead_id: row.lead_id,\n    conversation_id: convId,\n    occurred_at: occurred,\n    event_dedupe_key: key,\n    source: 'wf4_poll',\n  });\n}\n\nconst chaserEligible = ledgerRows.filter((r) => r.deposit_status === 'pending' && !['paid', 'opted_out', 'booked'].includes(r.status)).length;\nconst chaserSkipped = ledgerRows.filter((r) => r.deposit_status === 'paid' || r.deposit_status === 'disputed' || r.status === 'opted_out').length;\n\nif (eventsToApply.length === 0) {\n  return [{\n    json: {\n      has_events: false,\n      totalCalEvents,\n      totalInboundConvs: convs.length,\n      noshowCandidates,\n      chaserEligible,\n      chaserSkipped,\n    },\n  }];\n}\n\nreturn eventsToApply.map((e) => ({\n  json: {\n    has_events: true,\n    ...e,\n    _meta: { totalCalEvents, totalInboundConvs: convs.length, noshowCandidates, chaserEligible, chaserSkipped },\n  },\n}));"
+      }
+    },
+    {
+      "id": "wf4-if-events",
+      "name": "HasEventsToApply",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.has_events }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-ew-apply",
+      "name": "ApplyGHLEvent",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2040,
+        240
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vlUjHPEdVwuiPiMa"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "wf4-code-sum",
+      "name": "BuildTickSummary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        340
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: aggregates WF4 tick metrics across reconcile + no-show + chaser + sync for audit / webhook response; failed sub-calls are counted, never hidden\nconst safeAll = (name) => { try { return $(name).isExecuted ? $(name).all().map((i) => i.json || {}) : []; } catch (e) { return []; } };\nconst mapped = $('MapAndReconcile').all().map((i) => i.json);\nconst first = mapped[0] || {};\nconst meta = first._meta || first;\nconst health = ($('PollHealth').first() || {}).json || {};\nconst reconcileResults = safeAll('ApplyGHLEvent');\nconst applied = reconcileResults.filter((r) => r.applied === true).length;\nconst noops = reconcileResults.filter((r) => r.applied !== true).length;\nconst tally = (items) => {\n  const out = {};\n  for (const it of items) { const k = String((it && it.result) || 'failed'); out[k] = (out[k] || 0) + 1; }\n  return out;\n};\nconst failedCalls = (name) => safeAll(name).reduce((n, x) => n + Number(x.failed_calls || 0), 0);\nconst noShowSum = $('SummarizeNoShow').isExecuted ? $('SummarizeNoShow').first().json : { calls: [], failed_calls: 0 };\nconst chaserSum = $('SummarizeChaser').isExecuted ? $('SummarizeChaser').first().json : { calls: [], failed_calls: 0 };\nconst noshowCalls = noShowSum.calls || [];\nconst chaserCalls = chaserSum.calls || [];\nconst noShowAssess = $('AssessNoShowContacts').isExecuted ? $('AssessNoShowContacts').first().json : { failures: [] };\nconst chaserAssess = $('AssessChaserContacts').isExecuted ? $('AssessChaserContacts').first().json : { failures: [] };\nconst chaserPlan = $('BuildChaserCandidates').isExecuted ? $('BuildChaserCandidates').first().json : { deferred: 0 };\nconst syncSummary = $('SummarizeSync').isExecuted ? $('SummarizeSync').first().json : { ok: true, called: 0 };\nreturn [{\n  json: {\n    ok: true, poll_ok: true,\n    polled_calendars: health.polled_calendars || 0,\n    calendar_events_seen: meta.totalCalEvents || 0,\n    inbound_convs_seen: meta.totalInboundConvs || 0,\n    reconciled_applied: applied,\n    reconciled_noops: noops,\n    noshow: { called: noshowCalls.length, by_result: tally(noshowCalls), failed_reads: (noShowAssess.failures || []).length, failed_calls: failedCalls('PrepNoShowFailedAlert') },\n    chaser: { called: chaserCalls.length, by_result: tally(chaserCalls), deferred: chaserPlan.deferred || 0, failed_reads: (chaserAssess.failures || []).length, failed_calls: failedCalls('PrepChaserFailedAlert') },\n    sync: syncSummary,\n  },\n}];"
+      }
+    },
+    {
+      "id": "wf4-resp-ok",
+      "name": "RespondTickOK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2520,
+        340
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        },
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}"
+      }
+    },
+    {
+      "id": "wf4-note-2",
+      "name": "Note 2 Poll GHL",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        780,
+        120
+      ],
+      "parameters": {
+        "color": 7,
+        "content": "## 2. Poll GHL Calendars & Replies | Polls all 4 Alder & Oak calendars (batched <25 req/10s) and inbound email conversations as the source-of-truth repair net. Every response is status-checked in stage 3 before anything is reconciled — a failed poll can never pass silently. Failure path: non-2xx after 3 retries skips reconciliation and alerts once per source per UTC day.",
+        "height": 400,
+        "width": 680
+      }
+    },
+    {
+      "id": "wf4-note-3",
+      "name": "Note 3 Reconcile & Summary",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        120
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 4. Reconcile & Tick Summary | Applies any missed bookings/replies idempotently through `AOD-Apply-GHL-Event`, tracks no-show rescue & chaser skips, counts failed sub-calls, releases the tick lock and returns a clean summary. Failure path: a thrown part B/C/D sub-call is alerted and counted, never a silent abort.",
+        "height": 400,
+        "width": 1140
+      }
+    },
+    {
+      "id": "wf4-code-pollhealth",
+      "name": "PollHealth",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        640
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: non-2xx gate over every GHL poll response — a failed poll must alert and return ok:false, never a green tick\nconst codeOf = (v) => {\n  const n = Number(v);\n  return Number.isInteger(n) && n >= 100 && n <= 599 ? n : 0;\n};\nconst calendarNames = $('BuildCalendarQueries').all().map((i) => String((i.json || {}).calendarName || 'unknown'));\nconst calRes = $('PollCalendarEvents').all().map((i) => i.json || {});\nconst convRes = $('PollInboundReplies').all().map((i) => i.json || {});\n\nconst calendars = [];\nconst calFailures = [];\nfor (let idx = 0; idx < calRes.length; idx++) {\n  const code = codeOf(calRes[idx].statusCode);\n  const name = calendarNames[idx] || 'unknown';\n  const events = calRes[idx].body && Array.isArray(calRes[idx].body.events) ? calRes[idx].body.events.length : 0;\n  calendars.push({ calendar: name, status: code, events });\n  if (!(code >= 200 && code < 300)) calFailures.push(name + ':' + (code || 'unknown'));\n}\n\nlet conversationsStatus = 0;\nconst convFailures = [];\nfor (const r of convRes) {\n  const code = codeOf(r.statusCode);\n  if (code >= 200 && code < 300) conversationsStatus = code;\n  else convFailures.push(String(code || 'unknown'));\n}\n\nconst failures = [];\nif (calFailures.length > 0) {\n  failures.push({ json: { kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code: 'calendar_poll_' + String(calFailures[0]).split(':')[1], source: 'calendar', failures: calFailures, calendars } });\n}\nif (convFailures.length > 0) {\n  failures.push({ json: { kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code: 'conversations_poll_' + convFailures[0], source: 'conversations', failures: convFailures } });\n}\n\nif (failures.length === 0) {\n  return [{ json: { polls_ok: true, polled_calendars: calendars.length, calendars, conversations_status: conversationsStatus } }];\n}\nreturn failures;"
+      }
+    },
+    {
+      "id": "wf4-if-pollshealthy",
+      "name": "PollsHealthy",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        640
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.polls_ok }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-ew-alert-poll",
+      "name": "AlertPollFailure",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        660
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "wf4-code-pollsum",
+      "name": "BuildPollFailureSummary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        660
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: loud tick summary for a failed poll (ok:false) so a swallowed poll can never look green, with the day-gated alert counted\nconst health = $('PollHealth').all().map((i) => i.json).filter(Boolean);\nconst alerts = $('AlertPollFailure').isExecuted ? $('AlertPollFailure').all().map((i) => i.json).filter(Boolean) : [];\nreturn [{\n  json: {\n    ok: false,\n    error_code: 'poll_failed',\n    poll_failures: health.map((h) => h.detail_code),\n    poll_details: health.map((h) => ({ source: h.source, failures: h.failures })),\n    alerts_attempted: alerts.length,\n    alerts_ok: alerts.filter((a) => a.ok === true).length,\n  },\n}];"
+      }
+    },
+    {
+      "id": "wf4-resp-fail",
+      "name": "RespondTickFail",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2100,
+        660
+      ],
+      "parameters": {
+        "options": {
+          "responseCode": 500
+        },
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('BuildPollFailureSummary').first().json) }}"
+      }
+    },
+    {
+      "id": "wf4-note-2b",
+      "name": "Note 2b Poll Health",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        780,
+        580
+      ],
+      "parameters": {
+        "color": 6,
+        "content": "## 3. Poll Health Gate | Every calendar and conversation response must be 2xx. Any non-2xx skips reconciliation entirely and goes to stage 5 — one `poll_failure` alert per source per UTC day plus an `ok:false` tick. Failure path: a repeated condition is suppressed for the rest of the UTC day, the summary still runs.",
+        "height": 360,
+        "width": 680
+      }
+    },
+    {
+      "id": "wf4-note-4",
+      "name": "Note 4 Poll Failure",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1520,
+        580
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## 5. Poll Failure Alert | At most one `poll_failure` alert per failed source per UTC day via `AOD-Alert`, then an `ok:false` summary (HTTP 500 for a manual tick) and the tick-lock release. A failed poll can never report success.",
+        "height": 420,
+        "width": 1120
+      }
+    },
+    {
+      "id": "58e7a60f-2d6e-4925-b085-a7f6a5e88aa2",
+      "name": "BuildNoShowCandidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        1140
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: map this tick's no-show calendar events to ledger lids with the same contact->row rule as MapAndReconcile\nconst OPEN_STATUSES = new Set(['pending', 'matched', 'sent', 'replied']);\nconst ledgerRows = $('LoadLedgerSnapshot').all().map((i) => i.json).filter((r) => r && r.lead_id);\nconst byContact = new Map();\nfor (const r of ledgerRows) {\n  if (!r.ghl_contact_id) continue;\n  const prev = byContact.get(r.ghl_contact_id);\n  if (!prev || OPEN_STATUSES.has(r.status) || !OPEN_STATUSES.has(prev.status)) byContact.set(r.ghl_contact_id, r);\n}\nconst calBodies = $('PollCalendarEvents').all().map((i) => (i.json && i.json.body) || {});\nconst candidates = [];\nconst seen = new Set();\nfor (const resp of calBodies) {\n  const evts = Array.isArray(resp.events) ? resp.events : [];\n  for (const ev of evts) {\n    if (ev.appointmentStatus !== 'noshow') continue;\n    const appointment_id = ev.id ? String(ev.id) : '';\n    const contact_id = ev.contactId || '';\n    const row = byContact.get(contact_id);\n    if (!appointment_id || !row || seen.has(appointment_id)) continue;\n    seen.add(appointment_id);\n    candidates.push({\n      lid: row.lead_id, contact_id, appointment_id,\n      reschedule_count: Number(row.reschedule_count || 0),\n      service_key: String(row.service_key || ''), segment: String(row.segment || ''),\n    });\n  }\n}\nreturn [{ json: { candidates, count: candidates.length } }];"
+      }
+    },
+    {
+      "id": "0e6560f6-ddf7-4608-a7a4-a4884ea89f6f",
+      "name": "NoShowCandidates?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        380,
+        1140
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.count > 0 }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dc2a7544-fd21-4c6e-8661-61d4c1784b49",
+      "name": "SplitNoShowCandidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        1140
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one item per no-show candidate so Execute Workflow mode each makes exactly one sub-call per candidate\nreturn $('BuildNoShowCandidates').first().json.candidates.map((c) => ({ json: c }));"
+      }
+    },
+    {
+      "id": "0e70c97a-9b65-485b-862d-9c2b2c80b292",
+      "name": "FetchNoShowContact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "position": [
+        800,
+        1140
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contact_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 600
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "4498a8fd-d7f3-4f67-a799-c4d471c3cc97",
+      "name": "AssessNoShowContacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        1260
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: attach prior_noshows from the one GHL contact read; a failed read is alerted and skipped, never sent\nconst candidates = $('SplitNoShowCandidates').all().map((i) => i.json);\nconst responses = $input.all().map((i) => i.json || {});\nconst FIELD = 'oMT9EscEUYAbDQV7GKQ4';\nconst calls = [];\nconst failures = [];\ncandidates.forEach((c, idx) => {\n  const r = responses[idx] || {};\n  const status = Number(r.statusCode || 0);\n  const body = (r.body && r.body.contact) ? r.body : null;\n  if (!(status >= 200 && status < 300) || !body) {\n    failures.push({ lid: c.lid, appointment_id: c.appointment_id, detail_code: 'noshow_contact_read_failed' });\n    return;\n  }\n  const fields = Array.isArray(body.contact.customFields) ? body.contact.customFields : [];\n  const f = fields.find((x) => x && x.id === FIELD);\n  const n = Number(f ? f.value : 0);\n  const prior = Number.isInteger(n) && n >= 0 && n <= 98 ? n : 0;\n  calls.push({ lid: c.lid, contact_id: c.contact_id, appointment_id: c.appointment_id, reschedule_count: c.reschedule_count, prior_noshows: prior, service_key: c.service_key, segment: c.segment });\n});\nreturn [{ json: { calls, failures } }];"
+      }
+    },
+    {
+      "id": "188ed6db-4ec8-40c3-9235-8a6962d423c2",
+      "name": "HasNoShowFailures?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        380,
+        1260
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ ($json.failures || []).length > 0 }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5db0f92d-d742-436c-8e0c-a3cbcc67074a",
+      "name": "PrepNoShowReadAlert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        1260
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: at most one noshow_contact_read_failed alert per UTC day; a condition that persists across ticks must not re-alert every 15 minutes\nconst sd = $getWorkflowStaticData('global');\nconst day = new Date().toISOString().slice(0, 10);\nconst detail_code = 'noshow_contact_read_failed';\nconst key = day + '|poll_failure|' + detail_code;\nsd.alerted = sd.alerted && typeof sd.alerted === 'object' ? sd.alerted : {};\nfor (const k of Object.keys(sd.alerted)) if (!k.startsWith(day + '|')) delete sd.alerted[k];\nif (sd.alerted[key]) return [];\nsd.alerted[key] = new Date().toISOString();\nreturn [{ json: { kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code } }];"
+      }
+    },
+    {
+      "id": "f80c6674-199d-4117-a849-459ea69c8879",
+      "name": "AlertNoShowRead",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        1260
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "b0fd293d-c78f-4492-95d3-d81d98fc8103",
+      "name": "HasNoShowCalls?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        380,
+        1380
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ ($json.calls || []).length > 0 }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3804de0a-4140-4894-aca6-edbded51d2c4",
+      "name": "SplitNoShowCalls",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        1380
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one item per readable candidate so Execute Workflow mode each makes exactly one no-show call\nreturn $('AssessNoShowContacts').first().json.calls.map((c) => ({ json: c }));"
+      }
+    },
+    {
+      "id": "5ebf0e3f-8024-4938-b184-c2f663275651",
+      "name": "CallNoShow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        800,
+        1380
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BTLGP8yQ8P4lPgzH"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "931d56a4-8ef1-4866-9b9c-e9c57b9c97a8",
+      "name": "SummarizeNoShow",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "alwaysOutputData": true,
+      "position": [
+        640,
+        1500
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: fold rescue/escalation results and failed sub-calls from this stage's input into the tick summary\nconst items = $input.all().map((i) => i.json || {});\nconst calls = items.filter((x) => !x.error);\nconst assessed = ($('AssessNoShowContacts').isExecuted ? $('AssessNoShowContacts').first().json : {}) || {};\nreturn [{ json: { calls, failed_reads: (assessed.failures || []).length, failed_calls: items.length - calls.length } }];"
+      }
+    },
+    {
+      "id": "30424e0c-de25-478c-a50a-fedc2d3abbcb",
+      "name": "SummarizeNoShowEmpty",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        1500
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: keep the stage-5 summary shape when every candidate read failed; AssessNoShowContacts is read only when it actually executed\nconst assessed = $('AssessNoShowContacts').isExecuted ? $('AssessNoShowContacts').first().json : {};\nreturn [{ json: { calls: [], failed_reads: (assessed.failures || []).length } }];"
+      }
+    },
+    {
+      "id": "98efc9cb-639c-4d80-b816-1054254c2274",
+      "name": "BuildChaserCandidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        1140
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: derive at most CHASER_CAP_PER_TICK daily deposit-chase candidates (one per lid, oldest first) from the ledger snapshot\nconst CHASER_CAP_PER_TICK = 10;\nconst rows = $('LoadLedgerSnapshot').all().map((i) => i.json).filter((r) => r && r.lead_id);\nconst OPEN = new Set(['pending', 'matched', 'sent', 'replied']);\nconst today = new Date().toISOString().slice(0, 10).replace(/-/g, '');\nconst campaign = 'deposit_chase_' + today;\nconst byLid = new Map();\nfor (const r of rows) {\n  if (!byLid.has(r.lead_id)) byLid.set(r.lead_id, []);\n  byLid.get(r.lead_id).push(r);\n}\nconst ready = [];\nlet skippedNoContact = 0;\nfor (const [lid, lidRows] of byLid) {\n  if (lidRows.some((r) => r.status === 'opted_out')) continue;\n  if (lidRows.some((r) => r.campaign_id === campaign)) continue;\n  const eligible = lidRows.filter((r) => r.deposit_status === 'pending' && r.status !== 'paid' && r.status !== 'opted_out');\n  if (eligible.length === 0) continue;\n  let rep = null;\n  for (const r of lidRows) {\n    if (!rep || OPEN.has(r.status) || !OPEN.has(rep.status)) rep = r;\n  }\n  if (!rep || rep.deposit_status !== 'pending' || rep.status === 'paid' || rep.status === 'opted_out') {\n    rep = eligible.slice().sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')))[0];\n  }\n  if (!String(rep.ghl_contact_id || '')) { skippedNoContact++; continue; }\n  ready.push({\n    lid, contact_id: String(rep.ghl_contact_id || ''), service_key: String(rep.service_key || ''),\n    segment: String(rep.segment || ''), deposit_status: rep.deposit_status,\n    ledger_status: rep.status, updated_at: String(rep.updated_at || rep.created_at || ''),\n  });\n}\nready.sort((a, b) => a.updated_at.localeCompare(b.updated_at));\nconst deferred = Math.max(0, ready.length - CHASER_CAP_PER_TICK);\nreturn [{ json: { candidates: ready.slice(0, CHASER_CAP_PER_TICK), deferred, campaign_id: campaign, skipped_no_contact: skippedNoContact } }];"
+      }
+    },
+    {
+      "id": "d0ac2f29-a6cb-4245-ae45-e01efb2e0793",
+      "name": "HasChaserOverflow?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        1140
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ ($json.deferred || 0) > 0 }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c470cda9-161a-47e3-8cba-d2c2cba2d522",
+      "name": "PrepChaserCapAlert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        1140
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: at most one chaser_cap_overflow alert per UTC day; a condition that persists across ticks must not re-alert every 15 minutes\nconst sd = $getWorkflowStaticData('global');\nconst day = new Date().toISOString().slice(0, 10);\nconst detail_code = 'chaser_cap_overflow';\nconst key = day + '|poll_failure|' + detail_code;\nsd.alerted = sd.alerted && typeof sd.alerted === 'object' ? sd.alerted : {};\nfor (const k of Object.keys(sd.alerted)) if (!k.startsWith(day + '|')) delete sd.alerted[k];\nif (sd.alerted[key]) return [];\nsd.alerted[key] = new Date().toISOString();\nreturn [{ json: { kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code } }];"
+      }
+    },
+    {
+      "id": "7a479485-b0cb-4fac-8454-db4140bf7fa3",
+      "name": "AlertChaserCap",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1780,
+        1140
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "084e4472-cd73-40ef-8825-551e861411a6",
+      "name": "ChaserCandidates?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        1260
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ ($json.candidates || []).length > 0 }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "111a10c4-c63a-415b-993b-e2066337cda4",
+      "name": "SplitChaserCandidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        1260
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one item per chaser candidate so Execute Workflow mode each makes exactly one chaser call\nreturn $('BuildChaserCandidates').first().json.candidates.map((c) => ({ json: c }));"
+      }
+    },
+    {
+      "id": "952d87f5-3491-4119-bce1-36a50155e8fd",
+      "name": "FetchChaserContact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "position": [
+        1800,
+        1260
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contact_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 600
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "e321eea7-6ae2-4bd0-9ea2-538090c2e292",
+      "name": "AssessChaserContacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        1380
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: attach pay_link_expires_at from the one GHL contact read; a failed read is alerted and skipped\nconst candidates = $('SplitChaserCandidates').all().map((i) => i.json);\nconst responses = $input.all().map((i) => i.json || {});\nconst FIELD = 'yKn1aws8kNNWXm6sc8Eg';\nconst calls = [];\nconst failures = [];\ncandidates.forEach((c, idx) => {\n  const r = responses[idx] || {};\n  const status = Number(r.statusCode || 0);\n  const body = (r.body && r.body.contact) ? r.body : null;\n  if (!(status >= 200 && status < 300) || !body) {\n    failures.push({ lid: c.lid, detail_code: 'chaser_contact_read_failed' });\n    return;\n  }\n  const fields = Array.isArray(body.contact.customFields) ? body.contact.customFields : [];\n  const f = fields.find((x) => x && x.id === FIELD);\n  const raw = f ? f.value : '';\n  calls.push(Object.assign({}, c, { pay_link_expires_at: raw === null || raw === undefined ? '' : String(raw) }));\n});\nreturn [{ json: { calls, failures } }];"
+      }
+    },
+    {
+      "id": "f77603d6-a80f-45c8-880d-9a80bfed79dc",
+      "name": "HasChaserFailures?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        1380
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ ($json.failures || []).length > 0 }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "10fc6df8-b420-438c-a189-2ea1a2289f46",
+      "name": "PrepChaserReadAlert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        1380
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: at most one chaser_contact_read_failed alert per UTC day; a condition that persists across ticks must not re-alert every 15 minutes\nconst sd = $getWorkflowStaticData('global');\nconst day = new Date().toISOString().slice(0, 10);\nconst detail_code = 'chaser_contact_read_failed';\nconst key = day + '|poll_failure|' + detail_code;\nsd.alerted = sd.alerted && typeof sd.alerted === 'object' ? sd.alerted : {};\nfor (const k of Object.keys(sd.alerted)) if (!k.startsWith(day + '|')) delete sd.alerted[k];\nif (sd.alerted[key]) return [];\nsd.alerted[key] = new Date().toISOString();\nreturn [{ json: { kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code } }];"
+      }
+    },
+    {
+      "id": "e2d260a7-27dd-432e-90ce-3cd1d73d14cc",
+      "name": "AlertChaserRead",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1800,
+        1380
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "f37a5de5-a56d-44c0-8721-bfb2ce94c0d4",
+      "name": "HasChaserCalls?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        1500
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ ($json.calls || []).length > 0 }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3c737fcb-3408-4596-9727-e63307069963",
+      "name": "SplitChaserCalls",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        1500
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one item per readable candidate so Execute Workflow mode each makes exactly one chaser call\nreturn $('AssessChaserContacts').first().json.calls.map((c) => ({ json: c }));"
+      }
+    },
+    {
+      "id": "7119869c-3a67-4fcb-b2ee-609121292766",
+      "name": "CallChaser",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        1800,
+        1500
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "7aGxLCUzG9DOLcSn"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "aed2e0f1-b4fb-47d4-b5b8-9b14aecc9936",
+      "name": "SummarizeChaser",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "alwaysOutputData": true,
+      "position": [
+        1620,
+        1620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: fold chaser results, deferred count, failed reads and failed sub-calls from this stage's input into the tick summary\nconst items = $input.all().map((i) => i.json || {});\nconst calls = items.filter((x) => !x.error);\nconst assessed = ($('AssessChaserContacts').isExecuted ? $('AssessChaserContacts').first().json : {}) || {};\nconst plan = ($('BuildChaserCandidates').isExecuted ? $('BuildChaserCandidates').first().json : {}) || {};\nreturn [{ json: { calls, failed_reads: (assessed.failures || []).length, deferred: plan.deferred || 0, failed_calls: items.length - calls.length } }];"
+      }
+    },
+    {
+      "id": "7e315b96-cc96-4f1d-a350-ec523e93d2b9",
+      "name": "SummarizeChaserEmpty",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        1620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: keep the stage-6 summary shape when there are zero candidates or every candidate read failed; AssessChaserContacts only runs when a candidate was readable, so read it only when executed\nconst assessed = $('AssessChaserContacts').isExecuted ? $('AssessChaserContacts').first().json : {};\nconst plan = $('BuildChaserCandidates').isExecuted ? $('BuildChaserCandidates').first().json : {};\nreturn [{ json: { calls: [], failed_reads: (assessed.failures || []).length, deferred: plan.deferred || 0 } }];"
+      }
+    },
+    {
+      "id": "28e877f5-6e76-4a42-a55c-390b914546c9",
+      "name": "PrepSyncCall",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2140,
+        1140
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: the sync sub-workflow takes exactly one empty item per tick\nreturn [{ json: {} }];"
+      }
+    },
+    {
+      "id": "3147a448-b6a6-4fa1-ba06-0ec7ea4e8f1e",
+      "name": "SyncGHL",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "position": [
+        2360,
+        1140
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lLJ60AEWM39QucPa"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "bcacf05c-507b-4d40-baae-e35bc9d25630",
+      "name": "SummarizeSync",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "alwaysOutputData": true,
+      "position": [
+        2580,
+        1140
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one tick-level sync summary; a thrown sync run arrives as an error item and is counted, not swallowed\nconst items = $input.all().map((i) => i.json || {}).filter((x) => x && Object.keys(x).length > 0);\nconst failedItems = items.filter((x) => x.error || x.failed === true || x.ok === false);\nreturn [{ json: { ok: failedItems.length === 0, called: 1, items: items.length, failed: failedItems.length, applied: items.filter((x) => x.applied === true).length, credits_inserted: items.filter((x) => x.inserted === true).length, tagged: items.filter((x) => x.tagged === true).length } }];"
+      }
+    },
+    {
+      "id": "3d09fd99-1d87-4d88-acfa-654595231537",
+      "name": "## 6. No-show rescue",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        40,
+        1060
+      ],
+      "parameters": {
+        "width": 960,
+        "height": 760,
+        "color": 6,
+        "content": "## 6. No-show rescue\nCalendar events with `appointmentStatus = noshow` are mapped to their ledger lid (same rule as reconcile). `prior_noshows` is read once per contact: a failed read alerts and skips only that candidate. `AOD-WF4-NoShow` rescues below the cap or escalates at it; a refusal never stops the later stages."
+      }
+    },
+    {
+      "id": "29595d30-c995-4d15-b3bf-3ac4fb31286b",
+      "name": "## 7. Deposit chaser",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        1060
+      ],
+      "parameters": {
+        "width": 960,
+        "height": 800,
+        "color": 4,
+        "content": "## 7. Deposit chaser\nOne daily call per lid with a pending deposit (lids already carrying today's `deposit_chase_<YYYYMMDD>` row are dropped). At most 10 calls per tick, oldest `updated_at` first; overflow raises one alert and waits for the next tick. `AOD-WF4-Chaser` re-signs the pay link and sends only through Send-Guarded."
+      }
+    },
+    {
+      "id": "37d7e08a-d6af-4ac5-bd58-da2d8a79f2f6",
+      "name": "## 8. GHL sync",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2080,
+        1060
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 680,
+        "color": 5,
+        "content": "## 8. GHL sync\nRuns `AOD-WF4-Sync` once per tick for DND opt-outs and Won referral credits, then folds its result into the tick summary. A sync infrastructure failure fails the tick loudly."
+      }
+    },
+    {
+      "id": "wf4-l11x-acquireticklock",
+      "name": "AcquireTickLock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        280,
+        180
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RlmnIBGRPNcYV1No"
+        },
+        "operation": "insert",
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [],
+          "value": {
+            "lock_key": "={{ 'tick_lock_' + new Date(Math.floor(Date.now() / 900000) * 900000).toISOString().slice(0, 16).replace(/[-:T]/g, '') }}",
+            "exec_id": "={{ String($execution.id) }}",
+            "at": "={{ new Date().toISOString() }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-wait-tick-settle",
+      "name": "WaitTickSettle",
+      "webhookId": "l11x-tick-settle",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        280,
+        290
+      ],
+      "parameters": {
+        "amount": 3,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "wf4-l11x-readticklock",
+      "name": "ReadTickLock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        280,
+        400
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RlmnIBGRPNcYV1No"
+        },
+        "operation": "get",
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lock_key",
+              "condition": "eq",
+              "keyValue": "={{ $('AcquireTickLock').first().json.lock_key }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-electticklock",
+      "name": "ElectTickLock",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        510
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: first-writer-wins election over the shared tick-lock rows; a fresh row owned by another execution means a tick is already running, and rows older than the 14-minute TTL are ignored so a crashed tick cannot block the next bucket\nconst me = String($execution.id);\nconst TTL_MS = 14 * 60 * 1000;\nconst now = Date.now();\nconst rows = $input.all().map((i) => i.json || {}).filter((r) => r && r.lock_key);\nconst fresh = rows.filter((r) => {\n  const t = Date.parse(String(r.at || ''));\n  return Number.isFinite(t) && now - t <= TTL_MS;\n}).sort((a, b) => Number(a.id) - Number(b.id));\nconst holder = fresh[0] || null;\nreturn [{ json: {\n  acquired: !!holder && String(holder.exec_id) === me,\n  lock_key: rows.length > 0 ? String(rows[0].lock_key) : '',\n  holder_exec: holder ? String(holder.exec_id) : '',\n  fresh_rows: fresh.length,\n  total_rows: rows.length,\n} }];"
+      }
+    },
+    {
+      "id": "wf4-l11x-tick-lock-acquired",
+      "name": "TickLockAcquired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        280,
+        620
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.acquired }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-preptickskipped",
+      "name": "PrepTickSkipped",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        740
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: the tick that lost the lock election exits before any GHL call with a machine-readable skip summary\nreturn [{ json: { ok: true, skipped: 'tick_in_progress' } }];"
+      }
+    },
+    {
+      "id": "wf4-l11x-releaseskippedlock",
+      "name": "ReleaseSkippedLock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        280,
+        740
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RlmnIBGRPNcYV1No"
+        },
+        "operation": "deleteRows",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lock_key",
+              "condition": "eq",
+              "keyValue": "={{ $('AcquireTickLock').first().json.lock_key }}"
+            },
+            {
+              "keyName": "exec_id",
+              "condition": "eq",
+              "keyValue": "={{ String($('AcquireTickLock').first().json.exec_id) }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-respond-tick-skipped",
+      "name": "RespondTickSkipped",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        740
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, skipped: 'tick_in_progress' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-prepnoshowfailedalert",
+      "name": "PrepNoShowFailedAlert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        1500
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one fixed no-PII failure alert per (detail_code, UTC day); the summary always counts every failed call, and the tick keeps moving on both branches\nconst sd = $getWorkflowStaticData('global');\nconst day = new Date().toISOString().slice(0, 10);\nconst detail_code = 'noshow_failed';\nconst failed = Number(($input.first().json || {}).failed_calls || 0);\nsd.alerted = sd.alerted && typeof sd.alerted === 'object' ? sd.alerted : {};\nfor (const k of Object.keys(sd.alerted)) if (!k.startsWith(day + '|')) delete sd.alerted[k];\nconst key = day + '|poll_failure|' + detail_code;\nconst alert_due = failed > 0 && !sd.alerted[key];\nif (alert_due) sd.alerted[key] = new Date().toISOString();\nreturn [{ json: { alert_due, failed_calls: failed, kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code } }];"
+      }
+    },
+    {
+      "id": "wf4-l11x-alertnoshowfailed",
+      "name": "AlertNoShowFailed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        120,
+        1620
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-prepchaserfailedalert",
+      "name": "PrepChaserFailedAlert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        1620
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one fixed no-PII failure alert per (detail_code, UTC day); the summary always counts every failed call, and the tick keeps moving on both branches\nconst sd = $getWorkflowStaticData('global');\nconst day = new Date().toISOString().slice(0, 10);\nconst detail_code = 'chaser_failed';\nconst failed = Number(($input.first().json || {}).failed_calls || 0);\nsd.alerted = sd.alerted && typeof sd.alerted === 'object' ? sd.alerted : {};\nfor (const k of Object.keys(sd.alerted)) if (!k.startsWith(day + '|')) delete sd.alerted[k];\nconst key = day + '|poll_failure|' + detail_code;\nconst alert_due = failed > 0 && !sd.alerted[key];\nif (alert_due) sd.alerted[key] = new Date().toISOString();\nreturn [{ json: { alert_due, failed_calls: failed, kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code } }];"
+      }
+    },
+    {
+      "id": "wf4-l11x-alertchaserfailed",
+      "name": "AlertChaserFailed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        1710
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-prepsyncfailedalert",
+      "name": "PrepSyncFailedAlert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2360,
+        1240
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one fixed no-PII failure alert per (detail_code, UTC day); SummarizeSync reports failures as `failed`, and the tick keeps moving on both branches\nconst sd = $getWorkflowStaticData('global');\nconst day = new Date().toISOString().slice(0, 10);\nconst detail_code = 'sync_failed';\nconst failed = Number(($input.first().json || {}).failed || 0);\nsd.alerted = sd.alerted && typeof sd.alerted === 'object' ? sd.alerted : {};\nfor (const k of Object.keys(sd.alerted)) if (!k.startsWith(day + '|')) delete sd.alerted[k];\nconst key = day + '|poll_failure|' + detail_code;\nconst alert_due = failed > 0 && !sd.alerted[key];\nif (alert_due) sd.alerted[key] = new Date().toISOString();\nreturn [{ json: { alert_due, failed_calls: failed, kind: 'poll_failure', workflow: 'AOD-WF4-Dental-NoShow', detail_code } }];"
+      }
+    },
+    {
+      "id": "wf4-l11x-alertsyncfailed",
+      "name": "AlertSyncFailed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2140,
+        1340
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "vJBp8M1pq6rs1sbm"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-preppollfailurealert",
+      "name": "PrepPollFailureAlert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1060,
+        760
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: at most one poll_failure alert per (detail_code, UTC day); the ok:false summary must still run when every alert is suppressed\nconst sd = $getWorkflowStaticData('global');\nconst day = new Date().toISOString().slice(0, 10);\nsd.alerted = sd.alerted && typeof sd.alerted === 'object' ? sd.alerted : {};\nfor (const k of Object.keys(sd.alerted)) if (!k.startsWith(day + '|')) delete sd.alerted[k];\nconst alerts = [];\nfor (const it of $input.all()) {\n  const j = it.json || {};\n  if (j.kind !== 'poll_failure' || typeof j.detail_code !== 'string' || j.detail_code === '') continue;\n  const key = day + '|' + j.kind + '|' + j.detail_code;\n  if (sd.alerted[key]) continue;\n  sd.alerted[key] = new Date().toISOString();\n  alerts.push({ kind: j.kind, workflow: 'AOD-WF4-Dental-NoShow', detail_code: j.detail_code });\n}\nreturn [{ json: { alert_due: alerts.length > 0, alerts } }];"
+      }
+    },
+    {
+      "id": "wf4-l11x-poll-alert-due",
+      "name": "PollAlertDue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1260,
+        660
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.alert_due }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-splitpollalerts",
+      "name": "SplitPollAlerts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        760
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one AOD-Alert item per distinct poll source that is due today\nreturn ($json.alerts || []).map((a) => ({ json: a }));"
+      }
+    },
+    {
+      "id": "wf4-l11x-releaseticklock",
+      "name": "ReleaseTickLock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        2580,
+        1240
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RlmnIBGRPNcYV1No"
+        },
+        "operation": "deleteRows",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lock_key",
+              "condition": "eq",
+              "keyValue": "={{ $('AcquireTickLock').first().json.lock_key }}"
+            },
+            {
+              "keyName": "exec_id",
+              "condition": "eq",
+              "keyValue": "={{ String($('AcquireTickLock').first().json.exec_id) }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-releaseticklockfail",
+      "name": "ReleaseTickLockFail",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        2380,
+        760
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "RlmnIBGRPNcYV1No"
+        },
+        "operation": "deleteRows",
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lock_key",
+              "condition": "eq",
+              "keyValue": "={{ $('AcquireTickLock').first().json.lock_key }}"
+            },
+            {
+              "keyName": "exec_id",
+              "condition": "eq",
+              "keyValue": "={{ String($('AcquireTickLock').first().json.exec_id) }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-note-9",
+      "name": "## 9. Tick failure alerts",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2900,
+        1060
+      ],
+      "parameters": {
+        "width": 900,
+        "height": 460,
+        "color": 3,
+        "content": "## 9. Tick failure alerts | A thrown `AOD-WF4-NoShow`, `AOD-WF4-Chaser` or `AOD-WF4-Sync` call becomes one fixed no-PII `poll_failure` alert (`noshow_failed` / `chaser_failed` / `sync_failed`) and the tick continues to the next part. Failure path: at most one alert per part per UTC day, while the summary counts every failed call; no free text or PII."
+      }
+    },
+    {
+      "id": "wf4-l11x-noshowalertdue-due",
+      "name": "NoShowAlertDue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        120,
+        1500
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.alert_due }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-chaseralertdue-due",
+      "name": "ChaserAlertDue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        1620
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.alert_due }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wf4-l11x-syncalertdue-due",
+      "name": "SyncAlertDue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2140,
+        1240
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.alert_due }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "HasEventsToApply": {
+      "main": [
+        [
+          {
+            "node": "ApplyGHLEvent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "BuildNoShowCandidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildTickSummary": {
+      "main": [
+        [
+          {
+            "node": "RespondTickOK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WebhookTick": {
+      "main": [
+        [
+          {
+            "node": "AcquireTickLock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MapAndReconcile": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "HasEventsToApply",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "PollCalendarEvents": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "PollInboundReplies",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "ApplyGHLEvent": {
+      "main": [
+        [
+          {
+            "node": "BuildNoShowCandidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildCalendarQueries": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "PollCalendarEvents",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "LoadLedgerSnapshot": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "BuildCalendarQueries",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Schedule15m": {
+      "main": [
+        [
+          {
+            "node": "AcquireTickLock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PollInboundReplies": {
+      "main": [
+        [
+          {
+            "node": "PollHealth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PollHealth": {
+      "main": [
+        [
+          {
+            "node": "PollsHealthy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PollsHealthy": {
+      "main": [
+        [
+          {
+            "node": "MapAndReconcile",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PrepPollFailureAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AlertPollFailure": {
+      "main": [
+        [
+          {
+            "node": "BuildPollFailureSummary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildPollFailureSummary": {
+      "main": [
+        [
+          {
+            "node": "ReleaseTickLockFail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildNoShowCandidates": {
+      "main": [
+        [
+          {
+            "node": "NoShowCandidates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NoShowCandidates?": {
+      "main": [
+        [
+          {
+            "node": "SplitNoShowCandidates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "BuildChaserCandidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitNoShowCandidates": {
+      "main": [
+        [
+          {
+            "node": "FetchNoShowContact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FetchNoShowContact": {
+      "main": [
+        [
+          {
+            "node": "AssessNoShowContacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AssessNoShowContacts": {
+      "main": [
+        [
+          {
+            "node": "HasNoShowFailures?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HasNoShowCalls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HasNoShowFailures?": {
+      "main": [
+        [
+          {
+            "node": "PrepNoShowReadAlert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "PrepNoShowReadAlert": {
+      "main": [
+        [
+          {
+            "node": "AlertNoShowRead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HasNoShowCalls?": {
+      "main": [
+        [
+          {
+            "node": "SplitNoShowCalls",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SummarizeNoShowEmpty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitNoShowCalls": {
+      "main": [
+        [
+          {
+            "node": "CallNoShow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CallNoShow": {
+      "main": [
+        [
+          {
+            "node": "SummarizeNoShow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SummarizeNoShow": {
+      "main": [
+        [
+          {
+            "node": "PrepNoShowFailedAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SummarizeNoShowEmpty": {
+      "main": [
+        [
+          {
+            "node": "BuildChaserCandidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuildChaserCandidates": {
+      "main": [
+        [
+          {
+            "node": "HasChaserOverflow?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "ChaserCandidates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HasChaserOverflow?": {
+      "main": [
+        [
+          {
+            "node": "PrepChaserCapAlert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "PrepChaserCapAlert": {
+      "main": [
+        [
+          {
+            "node": "AlertChaserCap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ChaserCandidates?": {
+      "main": [
+        [
+          {
+            "node": "SplitChaserCandidates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SummarizeChaserEmpty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitChaserCandidates": {
+      "main": [
+        [
+          {
+            "node": "FetchChaserContact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FetchChaserContact": {
+      "main": [
+        [
+          {
+            "node": "AssessChaserContacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AssessChaserContacts": {
+      "main": [
+        [
+          {
+            "node": "HasChaserFailures?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HasChaserCalls?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HasChaserFailures?": {
+      "main": [
+        [
+          {
+            "node": "PrepChaserReadAlert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "PrepChaserReadAlert": {
+      "main": [
+        [
+          {
+            "node": "AlertChaserRead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HasChaserCalls?": {
+      "main": [
+        [
+          {
+            "node": "SplitChaserCalls",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SummarizeChaserEmpty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitChaserCalls": {
+      "main": [
+        [
+          {
+            "node": "CallChaser",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CallChaser": {
+      "main": [
+        [
+          {
+            "node": "SummarizeChaser",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SummarizeChaser": {
+      "main": [
+        [
+          {
+            "node": "PrepChaserFailedAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SummarizeChaserEmpty": {
+      "main": [
+        [
+          {
+            "node": "PrepSyncCall",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepSyncCall": {
+      "main": [
+        [
+          {
+            "node": "SyncGHL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SyncGHL": {
+      "main": [
+        [
+          {
+            "node": "SummarizeSync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SummarizeSync": {
+      "main": [
+        [
+          {
+            "node": "PrepSyncFailedAlert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AcquireTickLock": {
+      "main": [
+        [
+          {
+            "node": "WaitTickSettle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WaitTickSettle": {
+      "main": [
+        [
+          {
+            "node": "ReadTickLock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReadTickLock": {
+      "main": [
+        [
+          {
+            "node": "ElectTickLock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ElectTickLock": {
+      "main": [
+        [
+          {
+            "node": "TickLockAcquired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TickLockAcquired?": {
+      "main": [
+        [
+          {
+            "node": "LoadLedgerSnapshot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PrepTickSkipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepTickSkipped": {
+      "main": [
+        [
+          {
+            "node": "ReleaseSkippedLock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReleaseSkippedLock": {
+      "main": [
+        [
+          {
+            "node": "RespondTickSkipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepNoShowFailedAlert": {
+      "main": [
+        [
+          {
+            "node": "NoShowAlertDue?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AlertNoShowFailed": {
+      "main": [
+        [
+          {
+            "node": "BuildChaserCandidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepChaserFailedAlert": {
+      "main": [
+        [
+          {
+            "node": "ChaserAlertDue?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AlertChaserFailed": {
+      "main": [
+        [
+          {
+            "node": "PrepSyncCall",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepSyncFailedAlert": {
+      "main": [
+        [
+          {
+            "node": "SyncAlertDue?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AlertSyncFailed": {
+      "main": [
+        [
+          {
+            "node": "ReleaseTickLock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepPollFailureAlert": {
+      "main": [
+        [
+          {
+            "node": "PollAlertDue?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PollAlertDue?": {
+      "main": [
+        [
+          {
+            "node": "SplitPollAlerts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "BuildPollFailureSummary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SplitPollAlerts": {
+      "main": [
+        [
+          {
+            "node": "AlertPollFailure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReleaseTickLock": {
+      "main": [
+        [
+          {
+            "node": "BuildTickSummary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ReleaseTickLockFail": {
+      "main": [
+        [
+          {
+            "node": "RespondTickFail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NoShowAlertDue?": {
+      "main": [
+        [
+          {
+            "node": "AlertNoShowFailed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "BuildChaserCandidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ChaserAlertDue?": {
+      "main": [
+        [
+          {
+            "node": "AlertChaserFailed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PrepSyncCall",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SyncAlertDue?": {
+      "main": [
+        [
+          {
+            "node": "AlertSyncFailed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ReleaseTickLock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

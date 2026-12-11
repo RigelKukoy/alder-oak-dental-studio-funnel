@@ -1,0 +1,283 @@
+﻿{
+  "name": "AOD-Sign-PayLink",
+  "nodes": [
+    {
+      "id": "trig-1",
+      "name": "Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        100,
+        320
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "prep-1",
+      "name": "Prepare",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        390,
+        320
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "lid",
+              "type": "string",
+              "value": "={{ $json.lid }}"
+            },
+            {
+              "id": "a2",
+              "name": "service_key",
+              "type": "string",
+              "value": "={{ $json.service_key }}"
+            },
+            {
+              "id": "a3",
+              "name": "kind",
+              "type": "string",
+              "value": "={{ $json.kind === 'plan' ? 'plan' : 'pay' }}"
+            },
+            {
+              "id": "a4",
+              "name": "exp",
+              "type": "string",
+              "value": "={{ String(Math.floor(Date.now() / 1000) + 2592000) }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cry-1",
+      "name": "DeriveLinkKey",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        990,
+        320
+      ],
+      "parameters": {
+        "action": "hmac",
+        "dataPropertyName": "linkKey",
+        "encoding": "hex",
+        "secret": "={{ $json.secret || '__REDACTED_BOOKING_SECRET__' }}",
+        "type": "SHA256",
+        "value": "paylink-v1"
+      }
+    },
+    {
+      "id": "cry-2",
+      "name": "SignMessage",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        1230,
+        320
+      ],
+      "parameters": {
+        "action": "hmac",
+        "dataPropertyName": "sigB64",
+        "encoding": "base64",
+        "secret": "={{ $json.linkKey }}",
+        "type": "SHA256",
+        "value": "={{ $json.msg }}"
+      }
+    },
+    {
+      "id": "fmt-1",
+      "name": "FormatOutput",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1620,
+        320
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "o1",
+              "name": "exp",
+              "type": "string",
+              "value": "={{ $json.exp }}"
+            },
+            {
+              "id": "o2",
+              "name": "sig",
+              "type": "string",
+              "value": "={{ $json.sigB64.replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '') }}"
+            },
+            {
+              "id": "o3",
+              "name": "url",
+              "type": "string",
+              "value": "={{ $json.base_url + $json.path + '?lid=' + encodeURIComponent($json.lid) + '&service=' + encodeURIComponent($json.service_key) + '&exp=' + $json.exp + '&sig=' + $json.sigB64.replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '') }}"
+            },
+            {
+              "id": "o4",
+              "name": "expires_at",
+              "type": "string",
+              "value": "={{ new Date(Number($json.exp) * 1000).toISOString() }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "note-1",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        30,
+        100
+      ],
+      "parameters": {
+        "content": "## 1. Input, 30-Day Expiry & Message\nNormalises `kind` (`plan` or `pay`), fixes `exp` at now + 2592000 s regardless of any caller `ttl_s`, and composes `lid|service_key|exp` from the same `exp` the URL carries. Unknown `kind` falls back to `pay`; no error path here.",
+        "height": 360,
+        "width": 880,
+        "color": 5
+      }
+    },
+    {
+      "id": "note-sign-2",
+      "name": "Note Sign",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        970,
+        100
+      ],
+      "parameters": {
+        "content": "## 2. Two-Step HMAC-SHA256 Sign\nDerives the link key from `BOOKING_SECRET` (`paylink-v1`) then signs the message. A wrong key makes the site reject the link; it can never forge one.",
+        "height": 360,
+        "width": 520,
+        "color": 3
+      }
+    },
+    {
+      "id": "note-sign-3",
+      "name": "Note Output",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1550,
+        100
+      ],
+      "parameters": {
+        "content": "## 3. Format Signed URL\nEmits `{ url, exp, sig, expires_at }`: base64url `sig`, `/pay` or `/plan` from `kind`, and the UtcIso expiry. A bad signature is rejected by the site, never repaired here.",
+        "height": 360,
+        "width": 340,
+        "color": 4
+      }
+    },
+    {
+      "id": "cmp-msg-1",
+      "name": "ComposeMessage",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        650,
+        320
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "m1",
+              "name": "msg",
+              "type": "string",
+              "value": "={{ $json.lid + '|' + $json.service_key + '|' + $json.exp }}"
+            },
+            {
+              "id": "m2",
+              "name": "base_url",
+              "type": "string",
+              "value": "={{ ($json.base_url || 'https://alder-oak-dental.rigelworks.workers.dev').replace(/\\/+$/, '') }}"
+            },
+            {
+              "id": "m3",
+              "name": "path",
+              "type": "string",
+              "value": "={{ '/' + $json.kind }}"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "DeriveLinkKey": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "SignMessage",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "SignMessage": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "FormatOutput",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Prepare",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Prepare": {
+      "main": [
+        [
+          {
+            "node": "ComposeMessage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ComposeMessage": {
+      "main": [
+        [
+          {
+            "node": "DeriveLinkKey",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

@@ -1,0 +1,824 @@
+﻿{
+  "name": "AOD-Apply-GHL-Event",
+  "nodes": [
+    {
+      "id": "903e35e6-a10c-4307-9e29-3178ba7b82ee",
+      "name": "Note 1 Normalize",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        260,
+        80
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 1. Normalize Event\nValidates the A4 body, normalizes UtcIso fields and builds the event dedupe key. Invalid events reach `ReturnNoop` with `ok:false`; nothing is written.",
+        "height": 520,
+        "width": 520
+      }
+    },
+    {
+      "id": "trig-apply-1",
+      "name": "Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        460
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "6a5c4b75-5f37-463d-b8bf-ae8b2b5fab57",
+      "name": "NormalizeEvent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        460
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: single normalization point for the A4 event body (Lid, UtcIso, dedupe key) before any GHL or ledger call\nconst req = $('Trigger').first().json || {};\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst EVENTS = ['appointment_booked', 'customer_replied', 'contact_opted_out'];\nconst str = (v) => (v === undefined || v === null ? '' : String(v).trim());\nconst instant = (v) => {\n  const s = str(v);\n  if (!s || s === 'null' || s === 'undefined') return '';\n  const d = new Date(s);\n  return Number.isNaN(d.getTime()) ? '' : d.toISOString();\n};\nconst event = str(req.event);\nconst contact_id = str(req.contact_id);\nconst lead_raw = str(req.lead_id);\nconst appointment_id = str(req.appointment_id);\nconst conversation_id = str(req.conversation_id || req.message_id);\nconst occurred_at = instant(req.occurred_at) || new Date().toISOString();\n// A start with no offset/Z is America/Los_Angeles wall time (GHL appointments\n// API and GHL webhook bodies), never UTC: one helper, identical to ResolveAppointment.\nconst toUtc = (raw) => {\n  const s = String(raw || '').trim();\n  if (!s) return '';\n  if (/[zZ]$|[+-]\\d{2}:?\\d{2}$/.test(s)) {\n    const d = new Date(s);\n    return Number.isNaN(d.getTime()) ? '' : d.toISOString();\n  }\n  const m = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?/);\n  if (!m) return '';\n  const base = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));\n  const off = (ts) => {\n    const parts = {};\n    new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })\n      .formatToParts(new Date(ts))\n      .forEach((x) => { parts[x.type] = x.value; });\n    return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute, +parts.second) - ts;\n  };\n  let ts = base - off(base);\n  ts = base - off(ts);\n  return new Date(ts).toISOString();\n};\nconst start_utc = toUtc(req.appointment_start_utc);\nconst calendar_id = str(req.calendar_id);\nconst ref = appointment_id || conversation_id || contact_id;\nconst event_valid = EVENTS.includes(event);\nreturn [{ json: {\n  event, contact_id, lead_id: lead_raw, lead_valid: LID.test(lead_raw),\n  appointment_id, conversation_id, occurred_at,\n  start_utc, start_missing: !start_utc,\n  calendar_id, service_key: str(req.service_key), segment: str(req.segment), contact_tags: [],\n  event_valid,\n  event_dedupe_key: event_valid && ref ? `${event}:${ref}:${occurred_at}` : '',\n  needs_contact: event === 'appointment_booked' && !LID.test(lead_raw) && contact_id !== '',\n  needs_appointment: event === 'appointment_booked' && appointment_id !== '' && contact_id !== '' && (!start_utc || !calendar_id),\n  source: str(req.source) || 'ghl_webhook',\n} }];"
+      }
+    },
+    {
+      "id": "6b2cc646-ee58-4d09-a561-e2013402676f",
+      "name": "Note 2 GHL Context",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        840,
+        80
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 2. Fill GHL Context\nOnly runs when needed: contact lookup for a non-Lid `lead_id` (C§4.3), appointment lookup for a missing start or calendar. An HTTP failure throws to the error workflow instead of writing a partial row.",
+        "height": 700,
+        "width": 1100
+      }
+    },
+    {
+      "id": "497c58ab-52cf-497f-96c0-1db3981a7c28",
+      "name": "RouteNeedsContact",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        880,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.needs_contact }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d35830fc-cb2f-457c-869f-873bf1df46a7",
+      "name": "FetchContact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        640
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contact_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "fe76488f-4288-46be-b964-14e98487bc6c",
+      "name": "ResolveContact",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1360,
+        640
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: maps a GHL contact to a C§4.3 ledger identity (custom-field lead_id, else a deterministic aod_ id)\nconst n = $('NormalizeEvent').first().json;\nconst body = ($json && $json.contact) ? $json.contact : ($json || {});\nconst cf = Array.isArray(body.customFields) ? body.customFields : [];\nconst hit = cf.find((f) => f && (f.id === 'I1Fr88I8cCP2jgFR54qC' || f.key === 'lead_id' || String(f.key || '').endsWith('.lead_id')));\nconst raw = String((hit && (hit.fieldValue !== undefined ? hit.fieldValue : hit.value)) || '').trim();\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nlet lid = LID.test(raw) ? raw : '';\nif (!lid) {\n  let h = 0;\n  for (const ch of String(n.contact_id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;\n  lid = 'aod_' + h.toString(16).padStart(8, '0');\n}\nreturn [{ json: Object.assign({}, n, { lead_id: lid, lead_valid: true, contact_tags: Array.isArray(body.tags) ? body.tags : [] }) }];"
+      }
+    },
+    {
+      "id": "b7b325b1-dc9f-44fe-a71a-54a07ee15325",
+      "name": "RouteNeedsAppointment",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.needs_appointment }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "30713758-7f91-4088-9d3e-2f78951361ce",
+      "name": "FetchAppointments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        640
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "method": "GET",
+        "url": "=https://services.leadconnectorhq.com/contacts/{{ $json.contact_id }}/appointments",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      }
+    },
+    {
+      "id": "a7dec1eb-fd1f-4324-902a-92b63d9267ba",
+      "name": "ResolveAppointment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        640
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: resolves appointment start/calendar from GHL and applies the C§4.1 calendar to ServiceKey map\nconst n = $('NormalizeEvent').first().json;\nlet c = null;\ntry { c = $('ResolveContact').first().json; } catch (e) {}\nconst base = Object.assign({}, n, c || {});\nconst body = $json || {};\nconst list = Array.isArray(body.appointments) ? body.appointments : (Array.isArray(body.events) ? body.events : []);\nconst a = list.find((e) => e && String(e.id) === String(n.appointment_id)) || null;\nconst toUtc = (raw) => {\n  const s = String(raw || '').trim();\n  if (!s) return '';\n  if (/[zZ]$|[+-]\\d{2}:?\\d{2}$/.test(s)) {\n    const d = new Date(s);\n    return Number.isNaN(d.getTime()) ? '' : d.toISOString();\n  }\n  const m = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})[ T](\\d{2}):(\\d{2})(?::(\\d{2}))?/);\n  if (!m) return '';\n  const base = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));\n  const off = (ts) => {\n    const parts = {};\n    new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })\n      .formatToParts(new Date(ts))\n      .forEach((x) => { parts[x.type] = x.value; });\n    return Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour % 24, +parts.minute, +parts.second) - ts;\n  };\n  let ts = base - off(base);\n  ts = base - off(ts);\n  return new Date(ts).toISOString();\n};\nlet start = base.start_utc || '';\nif (!start && a && a.startTime) start = toUtc(a.startTime);\nconst cal = base.calendar_id || (a && a.calendarId) || '';\nconst title = String((a && (a.title || a.name)) || '');\nconst MAP = {\n  '9WvjVsW2FpW4l0H5f1XE': 'hygiene_recall',\n  'aaXMG2tr11RaGjU1Ix49': 'new_patient_exam',\n  'gJ7hOjySCIf6oxsbcHzy': 'emergency_visit',\n};\nlet svc = base.service_key || '';\nif (!svc && MAP[cal]) svc = MAP[cal];\nif (!svc && cal === 'DkEb04lZHulD5bIn83Hr') {\n  if (/invisalign/i.test(title)) svc = 'invisalign_consult';\n  else if (/implant/i.test(title)) svc = 'implant_consult';\n  else {\n    const tags = (base.contact_tags || []).map((t) => String(t).toLowerCase());\n    if (tags.includes('svc:invisalign_consult')) svc = 'invisalign_consult';\n    else if (tags.includes('svc:implant_consult')) svc = 'implant_consult';\n  }\n}\nreturn [{ json: Object.assign({}, base, { start_utc: start, calendar_id: cal, service_key: svc, appointment_title: title }) }];"
+      }
+    },
+    {
+      "id": "006bcdf8-121b-4a8e-b51e-73ba55fdd9ea",
+      "name": "Note 3 Lookup & Plan",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        80
+      ],
+      "parameters": {
+        "color": 6,
+        "content": "## 3. Lookup & Plan\nReads the lead's ledger rows, dedupes on `event_dedupe_key`, applies the 72h open-row merge (C§4.3) and picks the C§6.2 target. An unmatched booking without a resolvable calendar is refused, never written with an empty `service_key`.",
+        "height": 640,
+        "width": 560
+      }
+    },
+    {
+      "id": "dt-lookup-1",
+      "name": "LookupLedgerByLead",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "alwaysOutputData": true,
+      "position": [
+        2040,
+        460
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qu2P9Qc2XLR4jdru"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "lead_id",
+              "keyValue": "={{ $json.lead_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "returnAll": true,
+        "operation": "get"
+      }
+    },
+    {
+      "id": "5cc133c8-0387-42f2-b400-2c573f78df6f",
+      "name": "PlanAction",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        460
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: applies C§4.3 merge/split, C§6.2 targets and the C§4.1 service map before touching the ledger\nconst n = $('NormalizeEvent').first().json;\nlet c = null;\ntry { c = $('ResolveContact').first().json; } catch (e) {}\nlet a = null;\ntry { a = $('ResolveAppointment').first().json; } catch (e) {}\nconst src = Object.assign({}, n, c || {}, a || {});\nconst LID = /^aod_[a-z0-9]{6,12}$/;\nconst lid = String(src.lead_id || '').trim();\nconst valid = LID.test(lid);\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.id);\nconst key = String(src.event_dedupe_key || '');\nconst out = (o) => [{ json: Object.assign({ _action: 'noop', _ok: true, _reason: 'noop', lead_id: lid, status: '' }, o) }];\n\nif (!n.event_valid) return out({ _ok: false, _reason: 'invalid_event' });\n\nif (n.event === 'contact_opted_out') {\n  if (!valid) return out({ _ok: false, _reason: 'invalid_lead' });\n  const p = { _action: 'opt_out', lead_id: lid, op: 'opt_out_lead', event_dedupe_key: key };\n  if (src.service_key) p.service_key = String(src.service_key);\n  if (src.segment) p.segment = String(src.segment);\n  return out(p);\n}\n\nif (key && rows.some((r) => String(r.event_dedupe_key || '') === key)) {\n  return out({ _reason: 'duplicate_event' });\n}\nif (n.event === 'appointment_booked' && n.appointment_id && rows.some((r) => String(r.appointment_id || '') === n.appointment_id && (r.status === 'booked' || r.status === 'paid'))) {\n  return out({ _reason: 'duplicate_appointment_id' });\n}\n\nconst target = n.event === 'appointment_booked' ? 'booked' : 'replied';\nconst openStatuses = n.event === 'appointment_booked' ? ['pending', 'matched', 'sent', 'replied'] : ['matched', 'sent'];\nconst sorted = rows.slice().sort((x, y) => String(y.updated_at || y.created_at || '').localeCompare(String(x.updated_at || x.created_at || '')));\nlet open = sorted.find((r) => openStatuses.includes(r.status)) || null;\nif (open && n.event === 'appointment_booked') {\n  const t = Date.parse(open.updated_at || open.created_at || '');\n  if (Number.isFinite(t) && Date.now() - t > 72 * 3600 * 1000) open = null;\n}\nif (open) {\n  return out({\n    _action: 'transition', lead_id: lid, campaign_id: open.campaign_id, status: target,\n    ghl_contact_id: n.contact_id || open.ghl_contact_id || '',\n    appointment_id: n.event === 'appointment_booked' ? (n.appointment_id || open.appointment_id || '') : (open.appointment_id || ''),\n    appointment_start_utc: n.event === 'appointment_booked' ? (src.start_utc || open.appointment_start_utc || '') : (open.appointment_start_utc || ''),\n    event_dedupe_key: key,\n  });\n}\nif (n.event === 'customer_replied') return out({ _reason: 'no_open_row' });\nif (!valid) return out({ _ok: false, _reason: 'invalid_lead' });\nconst service = String(src.service_key || '');\nif (!service) return out({ _ok: false, _reason: 'service_ambiguous' });\nconst campaign = 'intake_' + String(n.occurred_at).slice(0, 10);\nreturn out({\n  _action: 'seed', _target: 'booked', lead_id: lid, campaign_id: campaign, status: 'pending',\n  service_key: service, segment: 'direct_intake', ghl_contact_id: n.contact_id || '',\n  appointment_id: n.appointment_id || '', appointment_start_utc: src.start_utc || '',\n  op: 'insert_if_absent',\n  event_dedupe_key: key,\n  _dedupe_key: key,\n});"
+      }
+    },
+    {
+      "id": "533712cd-050c-4e90-9efc-924c1526f927",
+      "name": "Note 4 Write & Return",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2620,
+        80
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 4. Write & Return\nWrites `booked` / `replied` or runs `opt_out_lead` through `AOD-Ledger-Write`, branching on `ok`. A refused or invalid write returns `ok:false` to WF6 and leaves the ledger untouched.",
+        "height": 760,
+        "width": 1120
+      }
+    },
+    {
+      "id": "e85c81e5-ecfa-49fe-96e1-8a0cbea6e1da",
+      "name": "RouteAction",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        2660,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "operation": "notEqual",
+              "value1": "={{ $json._action }}",
+              "value2": "noop"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e596c9ad-4e9a-4b42-a96b-3ec2b8c9bc4e",
+      "name": "ActionSwitch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2900,
+        460
+      ],
+      "parameters": {
+        "mode": "rules",
+        "rules": {
+          "values": [
+            {
+              "outputKey": "opt_out",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "35de3487-a886-4f85-a415-b0850b554b34",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "opt_out"
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "seed",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "bcd51577-90f5-4659-b16d-683e6a989921",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "seed"
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "transition",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "b9cd4dd5-2731-43dd-9020-de28bd667853",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "leftValue": "={{ $json._action }}",
+                    "rightValue": "transition"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3bee9706-d1bf-4667-ae3d-d5a297d4dfaf",
+      "name": "OptOutLedger",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        300
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cb1QcZ6LBQ1fqlDp"
+        }
+      }
+    },
+    {
+      "id": "ew-seed-1",
+      "name": "SeedPendingRow",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        460
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cb1QcZ6LBQ1fqlDp"
+        }
+      }
+    },
+    {
+      "id": "ew-lw-2",
+      "name": "WriteLedgerTransition",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3120,
+        620
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cb1QcZ6LBQ1fqlDp"
+        }
+      }
+    },
+    {
+      "id": "55ac3308-2784-42a7-a3a8-8c36091e25b2",
+      "name": "SeedOk",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        3340,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.ok === true && ($json.result === 'inserted' || ($json.result === 'skipped_existing' && ($json.status === 'pending' || $json.status === 'matched' || $json.status === 'sent' || $json.status === 'replied'))) }}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d817fc85-9727-4291-91b4-942ccd5745ea",
+      "name": "RestoreForBook",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3340,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1dc61837-0868-404b-8c5c-3b871cb97525",
+              "name": "lead_id",
+              "type": "string",
+              "value": "={{ $('PlanAction').first().json.lead_id }}"
+            },
+            {
+              "id": "b88eb92a-805e-4abd-a79e-2391f27dbca9",
+              "name": "campaign_id",
+              "type": "string",
+              "value": "={{ $('PlanAction').first().json.campaign_id }}"
+            },
+            {
+              "id": "8ef109a8-f12a-493a-97c0-67176d2cb1c7",
+              "name": "status",
+              "type": "string",
+              "value": "={{ $('PlanAction').first().json._target }}"
+            },
+            {
+              "id": "af2c368d-a27c-45a2-be51-4a2db8c89ae0",
+              "name": "ghl_contact_id",
+              "type": "string",
+              "value": "={{ $('PlanAction').first().json.ghl_contact_id }}"
+            },
+            {
+              "id": "a3a071a2-e382-4caa-b555-5cc934500ea1",
+              "name": "appointment_id",
+              "type": "string",
+              "value": "={{ $('PlanAction').first().json.appointment_id }}"
+            },
+            {
+              "id": "950f27f6-cf5a-4cee-8bc4-c797e0aba76c",
+              "name": "appointment_start_utc",
+              "type": "string",
+              "value": "={{ $('PlanAction').first().json.appointment_start_utc }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d5107da9-58dd-4a3d-8904-8763b52cb3dc",
+      "name": "WriteBooked",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3560,
+        300
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "cb1QcZ6LBQ1fqlDp"
+        }
+      }
+    },
+    {
+      "id": "ea67f310-d198-4921-8a4e-756b247dd105",
+      "name": "BuildResult",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3560,
+        560
+      ],
+      "parameters": {
+        "jsCode": "// Why Code: one stable response item for every I1 outcome (I7 output shape: ok, applied, action, lead_id, campaign_id, status)\nconst plan = $('PlanAction').first().json;\nconst res = ($input.first() && $input.first().json) || {};\nconst ok = res.ok === true;\nlet action = plan._action;\nif (plan._action === 'opt_out') action = 'opt_out';\nelse if (plan._action === 'seed' || plan._action === 'transition') action = 'transition';\nlet applied = false;\nif (ok && plan._action === 'seed') {\n  applied = res.result === 'updated' || res.result === 'patched';\n} else if (ok && plan._action !== 'noop') {\n  if (res.result === 'opted_out_rows') applied = Number(res.rows_updated) > 0;\n  else applied = ['inserted', 'updated', 'patched', 'skipped_existing'].includes(res.result);\n}\nreturn [{ json: {\n  ok, applied, action,\n  reason: ok ? '' : String(res.result || plan._reason || ''),\n  lead_id: res.lead_id || plan.lead_id || '',\n  campaign_id: res.campaign_id || plan.campaign_id || '',\n  status: res.status || plan.status || '',\n} }];"
+      }
+    },
+    {
+      "id": "bada4a5c-4cb3-4b6a-97b3-81a8601d1ef8",
+      "name": "ReturnNoop",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2900,
+        700
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "423ee8fe-fe96-4da5-b108-889c61e8fc2a",
+              "name": "ok",
+              "type": "boolean",
+              "value": "={{ $('PlanAction').first().json._ok }}"
+            },
+            {
+              "id": "d6f1fce8-8baf-45fb-88ee-ee52c079a065",
+              "name": "applied",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "7cece7bc-1881-4b92-b640-681edfaf6d01",
+              "name": "action",
+              "type": "string",
+              "value": "noop"
+            },
+            {
+              "id": "e0e36d6a-5c04-42bb-80e9-429781f7d5e5",
+              "name": "reason",
+              "type": "string",
+              "value": "={{ $('PlanAction').first().json._reason }}"
+            },
+            {
+              "id": "23afc1ef-fb7c-45e5-a622-6c61315e535a",
+              "name": "lead_id",
+              "type": "string",
+              "value": "={{ $('PlanAction').first().json.lead_id }}"
+            },
+            {
+              "id": "e949f9b1-77e3-4758-9ca0-b58d84a786b9",
+              "name": "status",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Trigger": {
+      "main": [
+        [
+          {
+            "node": "NormalizeEvent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "NormalizeEvent": {
+      "main": [
+        [
+          {
+            "node": "RouteNeedsContact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RouteNeedsContact": {
+      "main": [
+        [
+          {
+            "node": "FetchContact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "RouteNeedsAppointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FetchContact": {
+      "main": [
+        [
+          {
+            "node": "ResolveContact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ResolveContact": {
+      "main": [
+        [
+          {
+            "node": "RouteNeedsAppointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RouteNeedsAppointment": {
+      "main": [
+        [
+          {
+            "node": "FetchAppointments",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LookupLedgerByLead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FetchAppointments": {
+      "main": [
+        [
+          {
+            "node": "ResolveAppointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ResolveAppointment": {
+      "main": [
+        [
+          {
+            "node": "LookupLedgerByLead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LookupLedgerByLead": {
+      "main": [
+        [
+          {
+            "node": "PlanAction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PlanAction": {
+      "main": [
+        [
+          {
+            "node": "RouteAction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RouteAction": {
+      "main": [
+        [
+          {
+            "node": "ActionSwitch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ReturnNoop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ActionSwitch": {
+      "main": [
+        [
+          {
+            "node": "OptOutLedger",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "SeedPendingRow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "WriteLedgerTransition",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OptOutLedger": {
+      "main": [
+        [
+          {
+            "node": "BuildResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SeedPendingRow": {
+      "main": [
+        [
+          {
+            "node": "SeedOk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SeedOk": {
+      "main": [
+        [
+          {
+            "node": "RestoreForBook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "BuildResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RestoreForBook": {
+      "main": [
+        [
+          {
+            "node": "WriteBooked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WriteBooked": {
+      "main": [
+        [
+          {
+            "node": "BuildResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WriteLedgerTransition": {
+      "main": [
+        [
+          {
+            "node": "BuildResult",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "4d4oJCTufVPDgDg3",
+    "saveDataSuccessExecution": "none"
+  }
+}

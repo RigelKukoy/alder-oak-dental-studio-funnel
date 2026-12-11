@@ -1,0 +1,164 @@
+---
+// /unsubscribe — the no-JS landing page for the confirm button. Three states, all server-rendered:
+// `?done=1` confirms, `?error=1` offers the same form again, otherwise the form (or an incomplete-link
+// note when t/e fail the shared rules). No client script: the form is a plain POST to /api/unsubscribe.
+// The copy never depends on whether the token or address is known (zero enumeration).
+import Base from "../layouts/Base.astro";
+import DarkCardShell from "../../components/DarkCardShell.astro";
+import { validEmail, validToken } from "../../lib/unsubscribe";
+
+export const prerender = false;
+
+const params = Astro.url.searchParams;
+const rawToken = params.get("t");
+const rawEmail = params.get("e");
+const token = validToken(rawToken) ? rawToken.trim() : null;
+const email = validEmail(rawEmail) ? rawEmail.trim() : null;
+const linked = token !== null && email !== null;
+const done = params.get("done") === "1";
+const failed = params.get("error") === "1";
+// The error redirect carries only the token, so the form asks for the address again.
+const retry = failed && token !== null;
+---
+
+<Base title="Unsubscribe | Alder & Oak Dental Studio" noindex>
+  <DarkCardShell labelledBy="unsub-heading" align="center">
+    <p class="unsub-page-site">Pearl District &middot; 1214 NW Flanders St</p>
+      <h1 id="unsub-heading">Unsubscribe from Alder &amp; Oak emails</h1>
+
+      {done && (
+        <p class="unsub-page-note">
+          You're unsubscribed. You won't get marketing emails from us. Appointment messages you request
+          still arrive.
+        </p>
+      )}
+
+      {!done && retry && (
+        <>
+          <p class="unsub-page-note" role="alert">We couldn't save that just now. Please try again.</p>
+          <form class="unsub-form" method="post" action="/api/unsubscribe">
+            <input type="hidden" name="t" value={token} />
+            <div class="unsub-field">
+              <label for="unsub-email">Your email</label>
+              <input
+                class="unsub-input"
+                id="unsub-email"
+                type="email"
+                name="e"
+                autocomplete="email"
+                required
+              />
+            </div>
+            <button type="submit" class="unsub-submit">Confirm unsubscribe</button>
+          </form>
+          <p class="unsub-page-note">
+            Rather talk? Call <a href="tel:+15035550194">(503) 555-0194</a>.
+          </p>
+        </>
+      )}
+
+      {!done && !retry && linked && (
+        <>
+          <p class="unsub-page-note">
+            Tell us once and we'll stop marketing emails. Appointment messages you request still arrive.
+          </p>
+          <form class="unsub-form" method="post" action="/api/unsubscribe">
+            <input type="hidden" name="t" value={token} />
+            <input type="hidden" name="e" value={email} />
+            <button type="submit" class="unsub-submit">Confirm unsubscribe</button>
+          </form>
+          <p class="unsub-page-note">
+            Rather talk? Call <a href="tel:+15035550194">(503) 555-0194</a>.
+          </p>
+        </>
+      )}
+
+      {!done && !retry && !linked && (
+        <p class="unsub-page-note">
+          This link looks incomplete. Reply STOP to any of our emails, or call{" "}
+          <a href="tel:+15035550194">(503) 555-0194</a>.
+        </p>
+      )}
+  </DarkCardShell>
+</Base>
+
+<style>
+  .unsub-page-site {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--type-meta);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-accent-sage);
+  }
+  h1 {
+    margin: 0 0 var(--space-sm);
+    font-family: var(--font-display);
+    font-weight: var(--weight-heading);
+    letter-spacing: -0.02em;
+    font-size: clamp(32px, 3.6vw, 48px);
+    line-height: 1.06;
+    max-width: 24ch;
+  }
+  .unsub-page-note {
+    margin: 0 0 var(--space-md);
+    font-size: var(--type-lede);
+    color: rgba(238, 242, 239, 0.82);
+    max-width: 56ch;
+  }
+  .unsub-form {
+    margin: var(--space-sm) 0 var(--space-md);
+  }
+  .unsub-field {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin-bottom: var(--space-sm);
+    text-align: left;
+  }
+  .unsub-field label {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--color-text-on-dark);
+  }
+  .unsub-input {
+    min-height: 48px;
+    width: 100%;
+    min-width: 20rem;
+    max-width: 100%;
+    box-sizing: border-box;
+    border: 1px solid rgba(238, 242, 239, 0.22);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--color-text-on-dark);
+    font: 400 16px var(--font-body);
+    padding: 10px 14px;
+  }
+  .unsub-input:focus-visible {
+    outline: 2px solid var(--color-cta-orange);
+    outline-offset: 2px;
+  }
+  .unsub-submit {
+    min-height: 48px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-cta-orange);
+    color: #fff;
+    font: 600 16px var(--font-body);
+    padding: 0 var(--space-lg);
+    cursor: pointer;
+    transition: background var(--duration-fast) var(--ease-out), transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .unsub-submit:hover {
+    background: var(--color-cta-orange-hover);
+  }
+  .unsub-submit:active {
+    transform: scale(0.88);
+    transition: transform 0.08s ease-out;
+  }
+  .unsub-submit:focus-visible {
+    outline: 2px solid var(--color-cta-orange);
+    outline-offset: 3px;
+  }
+</style>
